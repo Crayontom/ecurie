@@ -2010,7 +2010,7 @@ const _rj=SCREENS.result;SCREENS.result=()=>{const h=_rj();const i=h.lastIndexOf
 jlog('open','Ouverture de l’écurie');
 
 /* ===== Envoi automatique du résumé à papa (ntfy) + sauvegarde par code ===== */
-let NTT=null;try{const m=(location.hash||'').match(/[#&]t=([A-Za-z0-9_-]{16,80})/);if(m){localStorage.setItem('ecurie-nt',m[1]);history.replaceState(null,'',location.pathname+location.search)}NTT=localStorage.getItem('ecurie-nt')}catch(e){}
+let NTT=null,WH=null;try{const w=(location.hash||'').match(/[#&]w=([0-9]{15,25}\/[A-Za-z0-9_-]{40,120})/);if(w){localStorage.setItem('ecurie-wh',w[1]);history.replaceState(null,'',location.pathname+location.search)}WH=localStorage.getItem('ecurie-wh');const m=(location.hash||'').match(/[#&]t=([A-Za-z0-9_-]{16,80})/);if(m){localStorage.setItem('ecurie-nt',m[1]);history.replaceState(null,'',location.pathname+location.search)}NTT=localStorage.getItem('ecurie-nt')}catch(e){}
 const ntOn=()=>!!NTT&&(!navigator.webdriver||window.__nt);
 function daySummary(k=dkey()){const s=dayStats(k);return `${s.min} min · ${s.q} question${s.q>1?'s':''} (${pctOf(s.ok,s.q)}) · leçons ${s.les} · épreuves ${s.ep} (${s.epOk} réussies) · jeux ${s.games} · atelier ${s.at}`}
 function ntSend(title,msg,prio){if(!ntOn())return;try{fetch('https://ntfy.sh/',{method:'POST',keepalive:true,body:JSON.stringify({topic:NTT,title,message:msg,tags:['horse'],priority:prio||3})}).then(r=>{if(r.ok){J.auto=Date.now();jsave()}}).catch(()=>{})}catch(e){}}
@@ -2070,6 +2070,16 @@ ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m
   ['E POST sans-referer',()=>fetch(base,{method:'POST',body:'Variante E',referrerPolicy:'no-referrer'}).then(r=>'HTTP '+r.status)]];
  for(const [n,f] of T){say('…'+n);try{out.push(n+': '+await f())}catch(e){out.push(n+': ERREUR '+(e&&e.message||e))}}
  say(out.join(' | '))};
+/* ===== Envoi vers Discord (webhook) ===== */
+NTT=WH||null;
+const whUrl=()=>'https://discord.com/api/webhooks/'+WH;
+async function whPost(content){const body=JSON.stringify({content:content.slice(0,1900),username:'Écurie des Nombres'});
+ try{const r=await fetch(whUrl(),{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});return 'HTTP '+r.status}
+ catch(e){try{const f=new FormData();f.append('content',content.slice(0,1900));await fetch(whUrl(),{method:'POST',mode:'no-cors',body:f,keepalive:true});return 'envoyé (2e méthode)'}catch(e2){return 'ERREUR '+(e2&&e2.message||e2)}}}
+ntSend=function(title,msg){if(!ntOn()){ntDiag='canal papa non configuré';return false}
+ whPost('**'+title+'**\n'+msg).then(r=>{ntDiag=r;if(/^HTTP 2|^envoy/.test(r)){J.auto=Date.now();jsave()}});return true};
+ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m)m.textContent=t};if(!NTT){say('Canal papa NON relié : rouvre le lien d’origine.');return}
+ say('Envoi…');const r=await whPost('**Écurie · test**\nTest d’envoi à '+hhmm(Date.now()));say('Résultat : '+r+(r==='HTTP 204'?' — regarde Discord !':''))};
 draw();
 </script>
 
