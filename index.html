@@ -2043,8 +2043,16 @@ const _hs=SCREENS.home;SCREENS.home=()=>_hs().replace('<button class="tile soon"
 /* texte du journal : envoi automatique si activé */
 const _sj=SCREENS.journal;SCREENS.journal=()=>{let h=_sj();if(NTT){h=h.replace('Chaque soir, appuie sur <b>Envoyer à papa</b>.','Un résumé part <b>automatiquement</b> à papa à la fin de chaque séance.').replace(/<div class="row mt"><button class="btn green big" data-act="jsend">Envoyer à papa<\/button>/,'<div class="row mt"><button class="btn big" data-act="jsend">Envoyer le rapport détaillé</button>');h=h.replace(/(<p class="tiny" id="jmsg"[^>]*>)([^<]*)/,(m,a,b)=>a+(J.auto?'Dernier envoi automatique à '+hhmm(J.auto)+'. ':'')+b)}return h};
 
+/* ===== Envoi ntfy robuste (GET sans CORS) + test visible ===== */
+let ntDiag='';
+ntSend=function(title,msg,prio){if(!ntOn()){ntDiag='canal papa non configuré';return false}
+ const u='https://ntfy.sh/'+NTT+'/publish?title='+encodeURIComponent(title)+'&message='+encodeURIComponent(msg)+'&tags=horse&priority='+(prio||3);
+ const beacon=()=>{try{new Image().src=u}catch(_){}};
+ try{fetch(u,{mode:'no-cors',keepalive:true}).then(()=>{J.auto=Date.now();jsave();ntDiag='envoyé à '+hhmm(Date.now())}).catch(e=>{ntDiag='fetch refusé ('+(e&&e.message)+'), 2e tentative';beacon()})}catch(e){ntDiag='erreur '+e;beacon()}
+ return true};
+Object.assign(ACT,{nttest:()=>{const ok=ntSend('Écurie · test','Test d’envoi depuis l’écurie à '+hhmm(Date.now()),3);const m=document.getElementById('ntmsg');if(m)m.textContent=ok?'Envoi demandé… regarde ton téléphone (papa).':'Pas relié : rouvre le lien d’origine avec #t=…'}});
+const _sj2=SCREENS.journal;SCREENS.journal=()=>{const h=_sj2();const i=h.lastIndexOf('</section>');if(i<0)return h;return h.slice(0,i)+`<div class="lbox"><b class="lab">Test de l’envoi automatique</b><div class="row" style="margin-top:8px"><button class="btn small" data-act="nttest">Tester l’envoi à papa</button></div><p class="tiny" id="ntmsg" style="margin-top:8px">${NTT?'Canal papa : relié.':'Canal papa : NON relié (ouvre le lien avec #t=…).'} ${ntDiag}</p></div>`+h.slice(i)};
 draw();
 </script>
 
-<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
-</html>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></html>
