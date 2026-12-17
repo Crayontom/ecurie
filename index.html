@@ -2081,6 +2081,7 @@ ntSend=function(title,msg){if(!ntOn()){ntDiag='canal papa non configuré';return
 ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m)m.textContent=t};if(!NTT){say('Canal papa NON relié : rouvre le lien d’origine.');return}
  say('Envoi…');const r=await whPost('**Écurie · test**\nTest d’envoi à '+hhmm(Date.now()));say('Résultat : '+r+(r==='HTTP 204'?' — regarde Discord !':''))};
 /* ===== Synchronisation de la progression entre appareils (Firebase Realtime Database) ===== */
+const EPOCH='2026-12-18-zero';
 const FB='https://ecurie-lilou-default-rtdb.europe-west1.firebasedatabase.app';
 let FAM=null;try{FAM=localStorage.getItem('ecurie-fam')}catch(e){}
 const fbU=()=>FB+'/ecurie/'+FAM+'.json';
@@ -2090,9 +2091,9 @@ const lset=(k,v)=>{try{localStorage.setItem(k,String(v))}catch(e){}};
 const sSig=()=>JSON.stringify(S);
 const sPristine=()=>!(S.xp||S.carrots||(S.hist&&S.hist.length)||(S.errors&&S.errors.length)||Object.keys(S.les||{}).length||Object.keys(S.les5||{}).length||Object.keys(S.stat||{}).length||Object.keys(S.rate||{}).length);
 const hhs=t=>hhmm(t);
-async function syncPush(t){const body=JSON.stringify(JSON.stringify({t,s:S}));const r=await fetch(fbU(),{method:'PUT',body,keepalive:body.length<60000});if(!r.ok)throw new Error('HTTP '+r.status);syncMsg='Progression enregistrée à '+hhs(Date.now())+'.'}
+async function syncPush(t){const body=JSON.stringify(JSON.stringify({t,s:S,ep:EPOCH}));const r=await fetch(fbU(),{method:'PUT',body,keepalive:body.length<60000});if(!r.ok)throw new Error('HTTP '+r.status);syncMsg='Progression enregistrée à '+hhs(Date.now())+'.'}
 async function syncPull(first){if(!FAM||syncBusy)return;syncBusy=true;try{
- const r=await fetch(fbU());if(!r.ok)throw new Error('HTTP '+r.status);const txt=await r.json();const localT=lget('ecurie-sync-t');
+ const r=await fetch(fbU());if(!r.ok)throw new Error('HTTP '+r.status);let txt=await r.json();try{if(typeof txt==='string'&&JSON.parse(txt).ep!==EPOCH)txt=null}catch(e){txt=null}const localT=lget('ecurie-sync-t');
  if(typeof txt==='string'){const o=JSON.parse(txt);
   if(o.t>localT&&(first||!RUN)&&(localT>0||sPristine()||(o.s&&(o.s.xp||0)>=(S.xp||0)))){S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.s);save();lset('ecurie-sync-t',o.t);syncLast=sSig();syncMsg='Progression récupérée ('+hhs(o.t)+').';try{setChapter(S.ch===5?5:3)}catch(e){}try{draw()}catch(e){}}
   else if(localT>o.t||(localT===0&&!sPristine())){const t=localT||Date.now();lset('ecurie-sync-t',t);syncLast=sSig();await syncPush(t)}
@@ -2103,6 +2104,22 @@ async function syncTick(){if(!FAM||syncBusy)return;const sig=sSig();if(sig===syn
 if(FAM&&(!navigator.webdriver||window.__nt)){syncPull(true);setInterval(syncTick,5000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')syncTick();else syncPull(false)})}
 Object.assign(ACT,{syncnow:async()=>{const m=document.getElementById('symsg');if(m)m.textContent='Synchronisation…';if(!FAM){if(m)m.textContent=syncMsg;return}lset('ecurie-sync-t',lget('ecurie-sync-t'));await syncPull(true);if(m)m.textContent=syncMsg}});
 const _sj3=SCREENS.journal;SCREENS.journal=()=>{const h=_sj3();const i=h.lastIndexOf('</section>');if(i<0)return h;return h.slice(0,i)+`<div class="lbox"><b class="lab">Progression entre appareils</b><div class="row" style="margin-top:8px"><button class="btn small" data-act="syncnow">Synchroniser maintenant</button></div><p class="tiny" id="symsg" style="margin-top:8px">${syncMsg}</p></div>`+h.slice(i)};
+
+/* ===== p21 : remise à zéro versionnée + bouton Retour/Quitter partout ===== */
+try{if(localStorage.getItem('ecurie-epoch')!==EPOCH){
+ localStorage.removeItem(KEY);localStorage.removeItem(JK);localStorage.removeItem('ecurie-sync-t');localStorage.removeItem('ecurie-nt-open');
+ S=JSON.parse(JSON.stringify(DEF));S.les=S.les||{};S.lseen=S.lseen||{};S.les5=S.les5||{};S.lseen5=S.lseen5||{};
+ J={since:Date.now(),resets:0,sent:{},days:{}};try{setChapter(3)}catch(e){}
+ save();jsave();localStorage.setItem('ecurie-epoch',EPOCH)}}catch(e){}
+const MENUS=['home','games','boxes','course','atelier','notes','horse','journal','sauvegarde','intro','etapes'];
+const BUSY=['run','sprint','tree','card','atelierm'];
+const NEEDBACK=['run','sprint','tree','card','atelierm','course','boxes','horse','etapes','lecon'];
+let MENU='home',MARG=null;
+const _goB=go;go=function(s,a){if(MENUS.includes(s)){MENU=s;MARG=a}_goB(s,a)};
+const _drawB=draw;draw=function(){_drawB();try{if(NEEDBACK.includes(SCR)){const m=document.querySelector('.main');if(m&&!m.querySelector('.backrow')){const d=document.createElement('div');d.className='backrow';d.style.cssText='margin:0 0 10px';d.innerHTML=`<button class="btn small gray" data-act="backx">${BUSY.includes(SCR)?'← Quitter':SCR==='lecon'?'← Quitter la leçon':'← Retour'}</button>`;m.insertBefore(d,m.firstChild)}}}catch(e){}};
+ACT.backx=()=>{if(BUSY.includes(SCR)){if(!confirm('Quitter cet exercice ? Ta série en cours ne sera pas comptée.'))return;go(MENU&&MENU!==SCR?MENU:'home',MARG)}else if(SCR==='lecon')go(MENU&&MENU!=='lecon'?MENU:'etapes',MARG);else go('home')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&NEEDBACK.includes(SCR)&&!BUSY.includes(SCR)){ACT.backx()}});
+
 draw();
 </script>
 
