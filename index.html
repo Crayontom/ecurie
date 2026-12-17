@@ -2060,6 +2060,16 @@ ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m
   ['POST json',()=>fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:NTT,message:'Test JSON '+t})})]];
  for(const [n,f] of tries){say('Test '+n+'…');try{const r=await f();out.push(n+': HTTP '+r.status)}catch(e){out.push(n+': ERREUR '+(e&&e.message||e))}}
  say(out.join(' | '))};
+/* ===== Diagnostic v2 : variantes sans referer ===== */
+ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m)m.textContent=t};if(!NTT){say('Canal papa NON relié');return}
+ const out=[];const base='https://ntfy.sh/'+NTT;const q=l=>base+'/publish?title='+encodeURIComponent('Variante '+l)+'&message='+encodeURIComponent('Variante '+l+' à '+hhmm(Date.now()));
+ const T=[['A cors sans-referer',()=>fetch(q('A'),{referrerPolicy:'no-referrer'}).then(r=>'HTTP '+r.status)],
+  ['B no-cors sans-referer',()=>fetch(q('B'),{mode:'no-cors',referrerPolicy:'no-referrer'}).then(()=>'envoyé')],
+  ['C image sans-referer',()=>new Promise(ok=>{const i=new Image();i.referrerPolicy='no-referrer';i.onload=i.onerror=()=>ok('envoyé');i.src=q('C')+'&x='+Date.now()})],
+  ['D sendBeacon',()=>Promise.resolve(navigator.sendBeacon?(navigator.sendBeacon(base,'Variante D '+hhmm(Date.now()))?'envoyé':'refusé'):'absent')],
+  ['E POST sans-referer',()=>fetch(base,{method:'POST',body:'Variante E',referrerPolicy:'no-referrer'}).then(r=>'HTTP '+r.status)]];
+ for(const [n,f] of T){say('…'+n);try{out.push(n+': '+await f())}catch(e){out.push(n+': ERREUR '+(e&&e.message||e))}}
+ say(out.join(' | '))};
 draw();
 </script>
 
