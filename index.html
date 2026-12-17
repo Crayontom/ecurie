@@ -2010,7 +2010,7 @@ const _rj=SCREENS.result;SCREENS.result=()=>{const h=_rj();const i=h.lastIndexOf
 jlog('open','Ouverture de l’écurie');
 
 /* ===== Envoi automatique du résumé à papa (ntfy) + sauvegarde par code ===== */
-let NTT=null,WH=null;try{const w=(location.hash||'').match(/[#&]w=([0-9]{15,25}\/[A-Za-z0-9_-]{40,120})/);if(w){localStorage.setItem('ecurie-wh',w[1]);history.replaceState(null,'',location.pathname+location.search)}WH=localStorage.getItem('ecurie-wh');const m=(location.hash||'').match(/[#&]t=([A-Za-z0-9_-]{16,80})/);if(m){localStorage.setItem('ecurie-nt',m[1]);history.replaceState(null,'',location.pathname+location.search)}NTT=localStorage.getItem('ecurie-nt')}catch(e){}
+let NTT=null,WH=null;try{const w=(location.hash||'').match(/[#&]w=([0-9]{15,25}\/[A-Za-z0-9_-]{40,120})/);const fm=(location.hash||'').match(/[#&]f=([A-Za-z0-9_-]{20,80})/);if(fm)localStorage.setItem('ecurie-fam',fm[1]);if(w)localStorage.setItem('ecurie-wh',w[1]);if(w||fm)history.replaceState(null,'',location.pathname+location.search);WH=localStorage.getItem('ecurie-wh');const m=(location.hash||'').match(/[#&]t=([A-Za-z0-9_-]{16,80})/);if(m){localStorage.setItem('ecurie-nt',m[1]);history.replaceState(null,'',location.pathname+location.search)}NTT=localStorage.getItem('ecurie-nt')}catch(e){}
 const ntOn=()=>!!NTT&&(!navigator.webdriver||window.__nt);
 function daySummary(k=dkey()){const s=dayStats(k);return `${s.min} min · ${s.q} question${s.q>1?'s':''} (${pctOf(s.ok,s.q)}) · leçons ${s.les} · épreuves ${s.ep} (${s.epOk} réussies) · jeux ${s.games} · atelier ${s.at}`}
 function ntSend(title,msg,prio){if(!ntOn())return;try{fetch('https://ntfy.sh/',{method:'POST',keepalive:true,body:JSON.stringify({topic:NTT,title,message:msg,tags:['horse'],priority:prio||3})}).then(r=>{if(r.ok){J.auto=Date.now();jsave()}}).catch(()=>{})}catch(e){}}
@@ -2080,6 +2080,29 @@ ntSend=function(title,msg){if(!ntOn()){ntDiag='canal papa non configuré';return
  whPost('**'+title+'**\n'+msg).then(r=>{ntDiag=r;if(/^HTTP 2|^envoy/.test(r)){J.auto=Date.now();jsave()}});return true};
 ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m)m.textContent=t};if(!NTT){say('Canal papa NON relié : rouvre le lien d’origine.');return}
  say('Envoi…');const r=await whPost('**Écurie · test**\nTest d’envoi à '+hhmm(Date.now()));say('Résultat : '+r+(r==='HTTP 204'?' — regarde Discord !':''))};
+/* ===== Synchronisation de la progression entre appareils (Firebase Realtime Database) ===== */
+const FB='https://ecurie-lilou-default-rtdb.europe-west1.firebasedatabase.app';
+let FAM=null;try{FAM=localStorage.getItem('ecurie-fam')}catch(e){}
+const fbU=()=>FB+'/ecurie/'+FAM+'.json';
+let syncLast='',syncMsg=FAM?'Synchronisation prête.':'Synchronisation non activée sur cet appareil (rouvre le lien d’origine).',syncBusy=false;
+const lget=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
+const lset=(k,v)=>{try{localStorage.setItem(k,String(v))}catch(e){}};
+const sSig=()=>JSON.stringify(S);
+const sPristine=()=>!(S.xp||S.carrots||(S.hist&&S.hist.length)||(S.errors&&S.errors.length)||Object.keys(S.les||{}).length||Object.keys(S.les5||{}).length||Object.keys(S.stat||{}).length||Object.keys(S.rate||{}).length);
+const hhs=t=>hhmm(t);
+async function syncPush(t){const body=JSON.stringify(JSON.stringify({t,s:S}));const r=await fetch(fbU(),{method:'PUT',body,keepalive:body.length<60000});if(!r.ok)throw new Error('HTTP '+r.status);syncMsg='Progression enregistrée à '+hhs(Date.now())+'.'}
+async function syncPull(first){if(!FAM||syncBusy)return;syncBusy=true;try{
+ const r=await fetch(fbU());if(!r.ok)throw new Error('HTTP '+r.status);const txt=await r.json();const localT=lget('ecurie-sync-t');
+ if(typeof txt==='string'){const o=JSON.parse(txt);
+  if(o.t>localT&&(first||!RUN)&&(localT>0||sPristine()||(o.s&&(o.s.xp||0)>=(S.xp||0)))){S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.s);save();lset('ecurie-sync-t',o.t);syncLast=sSig();syncMsg='Progression récupérée ('+hhs(o.t)+').';try{setChapter(S.ch===5?5:3)}catch(e){}try{draw()}catch(e){}}
+  else if(localT>o.t||(localT===0&&!sPristine())){const t=localT||Date.now();lset('ecurie-sync-t',t);syncLast=sSig();await syncPush(t)}
+  else{syncLast=sSig();syncMsg='À jour ('+hhs(Date.now())+').'}}
+ else{syncLast=sSig();if(!sPristine()){const t=localT||Date.now();lset('ecurie-sync-t',t);await syncPush(t)}else syncMsg='Rien à synchroniser pour l’instant.'}
+}catch(e){syncMsg='Synchronisation impossible : '+(e&&e.message||e)}finally{syncBusy=false}}
+async function syncTick(){if(!FAM||syncBusy)return;const sig=sSig();if(sig===syncLast)return;const t=Date.now();lset('ecurie-sync-t',t);syncLast=sig;syncBusy=true;try{await syncPush(t)}catch(e){syncMsg='Synchronisation impossible : '+(e&&e.message||e);syncLast=''}finally{syncBusy=false}}
+if(FAM&&(!navigator.webdriver||window.__nt)){syncPull(true);setInterval(syncTick,5000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')syncTick();else syncPull(false)})}
+Object.assign(ACT,{syncnow:async()=>{const m=document.getElementById('symsg');if(m)m.textContent='Synchronisation…';if(!FAM){if(m)m.textContent=syncMsg;return}lset('ecurie-sync-t',lget('ecurie-sync-t'));await syncPull(true);if(m)m.textContent=syncMsg}});
+const _sj3=SCREENS.journal;SCREENS.journal=()=>{const h=_sj3();const i=h.lastIndexOf('</section>');if(i<0)return h;return h.slice(0,i)+`<div class="lbox"><b class="lab">Progression entre appareils</b><div class="row" style="margin-top:8px"><button class="btn small" data-act="syncnow">Synchroniser maintenant</button></div><p class="tiny" id="symsg" style="margin-top:8px">${syncMsg}</p></div>`+h.slice(i)};
 draw();
 </script>
 
