@@ -2052,6 +2052,14 @@ ntSend=function(title,msg,prio){if(!ntOn()){ntDiag='canal papa non configuré';r
  return true};
 Object.assign(ACT,{nttest:()=>{const ok=ntSend('Écurie · test','Test d’envoi depuis l’écurie à '+hhmm(Date.now()),3);const m=document.getElementById('ntmsg');if(m)m.textContent=ok?'Envoi demandé… regarde ton téléphone (papa).':'Pas relié : rouvre le lien d’origine avec #t=…'}});
 const _sj2=SCREENS.journal;SCREENS.journal=()=>{const h=_sj2();const i=h.lastIndexOf('</section>');if(i<0)return h;return h.slice(0,i)+`<div class="lbox"><b class="lab">Test de l’envoi automatique</b><div class="row" style="margin-top:8px"><button class="btn small" data-act="nttest">Tester l’envoi à papa</button></div><p class="tiny" id="ntmsg" style="margin-top:8px">${NTT?'Canal papa : relié.':'Canal papa : NON relié (ouvre le lien avec #t=…).'} ${ntDiag}</p></div>`+h.slice(i)};
+/* ===== Diagnostic d'envoi visible ===== */
+ACT.nttest=async()=>{const m=document.getElementById('ntmsg');const say=t=>{if(m)m.textContent=t};if(!NTT){say('Canal papa NON relié');return}
+ const out=[];const base='https://ntfy.sh/'+NTT;const t=hhmm(Date.now());
+ const tries=[['GET cors',()=>fetch(base+'/publish?title=Test&message='+encodeURIComponent('Test GET '+t))],
+  ['POST texte',()=>fetch(base,{method:'POST',body:'Test POST '+t})],
+  ['POST json',()=>fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:NTT,message:'Test JSON '+t})})]];
+ for(const [n,f] of tries){say('Test '+n+'…');try{const r=await f();out.push(n+': HTTP '+r.status)}catch(e){out.push(n+': ERREUR '+(e&&e.message||e))}}
+ say(out.join(' | '))};
 draw();
 </script>
 
