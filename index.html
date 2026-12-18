@@ -2095,7 +2095,7 @@ async function syncPush(t){const body=JSON.stringify(JSON.stringify({t,s:S,ep:EP
 async function syncPull(first){if(!FAM||syncBusy)return;syncBusy=true;try{
  const r=await fetch(fbU());if(!r.ok)throw new Error('HTTP '+r.status);let txt=await r.json();try{if(typeof txt==='string'&&JSON.parse(txt).ep!==EPOCH)txt=null}catch(e){txt=null}const localT=lget('ecurie-sync-t');
  if(typeof txt==='string'){const o=JSON.parse(txt);
-  if(o.t>localT&&(first||!RUN)&&(localT>0||sPristine()||(o.s&&(o.s.xp||0)>=(S.xp||0)))){S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.s);save();lset('ecurie-sync-t',o.t);syncLast=sSig();syncMsg='Progression récupérée ('+hhs(o.t)+').';try{setChapter(S.ch===5?5:3)}catch(e){}try{draw()}catch(e){}}
+  if(o.t>localT&&(first||!['run','sprint','tree','card','atelierm','recite','lecon'].includes(SCR))&&(localT>0||sPristine()||(o.s&&(o.s.xp||0)>=(S.xp||0)))){S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.s);save();lset('ecurie-sync-t',o.t);syncLast=sSig();syncMsg='Progression récupérée ('+hhs(o.t)+').';try{setChapter(S.ch===5?5:3)}catch(e){}try{draw()}catch(e){}}
   else if(localT>o.t||(localT===0&&!sPristine())){const t=localT||Date.now();lset('ecurie-sync-t',t);syncLast=sSig();await syncPush(t)}
   else{syncLast=sSig();syncMsg='À jour ('+hhs(Date.now())+').'}}
  else{syncLast=sSig();if(!sPristine()){const t=localT||Date.now();lset('ecurie-sync-t',t);await syncPush(t)}else syncMsg='Rien à synchroniser pour l’instant.'}
@@ -2586,6 +2586,13 @@ SCREENS.etapes=()=>`<div class="qwrap" style="max-width:820px"><div class="qhead
 /* navigation */
 MENUS.push('plus','gstop');NEEDBACK.push('plus','gres','greview','gstop');
 window.G24={gres:()=>GRES,minToday,cur,pathAll};KL.gprac='Je m’entraîne';KL.gtest='Test d’étape';
+})();
+
+/* p24b : retours depuis Plus */
+(()=>{let FP=false;const _g=go;go=function(s,a){if(s==='plus')FP=true;else if(s==='home')FP=false;_g(s,a)};
+NEEDBACK.push('games','notes');
+const _bx=ACT.backx;ACT.backx=function(){if(FP&&SCR!=='plus'&&!BUSY.includes(SCR)&&SCR!=='lecon'&&SCR!=='gres'){go('plus');return}_bx()};
+const _rc=SCREENS.recite;SCREENS.recite=()=>_rc().replace('Retour à la théorie','Retour à mon parcours');
 })();
 
 draw();
