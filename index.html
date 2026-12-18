@@ -2479,6 +2479,115 @@ GPROC.n='Appliquer le cours';GPROC.d='Pas de raccourci : à chaque exercice, tu 
 const _thP=SCREENS.thread;SCREENS.thread=l=>_thP(l).replace('<button class="btn gray" data-act="theorie">Retour</button>',`<button class="btn orange big" data-act="thPrac" data-l="${l}">J’applique le cours</button><button class="btn gray" data-act="theorie">Retour</button>`);
 const _thO=SCREENS.theorie;SCREENS.theorie=()=>_thO().replace('<button class="btn purple big" data-act="thRecAll">Récite tout le chapitre</button>','<button class="btn purple big" data-act="thRecAll">Récite tout le chapitre</button><button class="btn orange big" data-act="thPracAll">J’applique le cours</button>');
 
+
+/* ===== p24 : parcours guidé « Aujourd’hui » ===== */
+(()=>{
+const GCH=[3,5],SESS=25;
+const GX=()=>(S.gx=S.gx||{});
+const doneOf=(ch,i)=>!!((ch===5?S.les5:S.les)||{})[i];
+const seenOf=(ch,i)=>!!((ch===5?S.lseen5:S.lseen)||{})[i];
+const pathAll=()=>{const o=[];GCH.forEach(ch=>CHAP[ch].les.forEach((L,i)=>o.push({ch,i,L,key:ch+'_'+i})));return o};
+const cur=()=>pathAll().find(x=>!doneOf(x.ch,x.i))||null;
+const gxOf=x=>{const g=GX();return g[x.key]=g[x.key]||{fiche:false,rec:false,prac:false,rev:true,miss:[],tries:0,say:''}};
+const hasPrac=x=>{setChapter(x.ch);return PRL(x.i).length>0};
+const stepsOf=x=>{const g=gxOf(x);const o=[
+ {k:'lu',t:'Je lis la leçon',d:'Les écrans de la leçon, un par un.',done:seenOf(x.ch,x.i)},
+ {k:'app',t:'J’apprends ma fiche',d:'Je lis la fiche de théorie, puis je la récite.',done:g.fiche&&g.rec}];
+ if(g.miss.length&&!g.rev)o.push({k:'rev',t:'Je revois mes erreurs',d:'Je regarde ce que j’ai raté au test, et pourquoi.',done:false});
+ if(hasPrac(x))o.push({k:'prac',t:'Je m’entraîne',d:'Des exercices où je dois suivre la méthode du cours.',done:g.prac});
+ o.push({k:'test',t:'Test de l’étape',d:'10 questions. Il faut 8 bonnes réponses (80 %) pour ouvrir la leçon suivante.',done:false});return o};
+const nextStep=x=>stepsOf(x).find(s=>!s.done);
+/* temps de la séance */
+const minToday=()=>{try{return Math.floor(jday().act/60)}catch(e){return 0}};
+const GS=()=>{const d=dkey();if(!S.gs||S.gs.d!==d)S.gs={d,until:SESS,stopped:false,lessons:0};return S.gs};
+const limitMin=()=>GS().until||SESS;
+const offer=x=>{const g=GS(),m=minToday();if(m<limitMin())return false;const fresh=!seenOf(x.ch,x.i)&&!gxOf(x).fiche;return fresh||m>=limitMin()+10};
+const GT={th:false,lesson:false};
+/* ----- écran Aujourd’hui ----- */
+const oldHome=SCREENS.home;
+SCREENS.plus=()=>{let h=oldHome();h=h.replace(/<section class="panel" style="margin-top:22px"><h2 style="margin-bottom:10px">Par où commencer \?<\/h2>[\s\S]*?<\/ol><\/section>/,'<section class="panel" style="margin-top:22px"><h2 style="margin-bottom:6px">Ton parcours est sur la page « Aujourd’hui »</h2><p class="tiny">Ici, ce sont des extras : mini-jeux, boxes, carnet d’erreurs, journal, sauvegarde. Ils t’aident, mais ils ne remplacent pas ton parcours.</p></section>');return h};
+SCREENS.home=()=>{
+ const all=pathAll(),x=cur(),n=all.length,doneN=all.filter(a=>doneOf(a.ch,a.i)).length,pct=Math.round(100*doneN/n),g=GS(),m=minToday();
+ const bar=`<div class="gbar" role="progressbar" aria-valuenow="${doneN}" aria-valuemax="${n}"><i style="width:${pct}%"></i></div>`;
+ const style='<style>.gbar{height:14px;background:#e9e2d4;border-radius:9px;overflow:hidden;margin:8px 0}.gbar i{display:block;height:100%;background:linear-gradient(90deg,#34c26b,#7ad98f)}.gst{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px;margin-top:8px;background:#faf6ec}.gst.on{background:#fff3d6;outline:2px solid #ffb347}.gst.ok{opacity:.65}.gst .gn{min-width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#e9e2d4}.gst.ok .gn{background:#34c26b;color:#fff}.gst.on .gn{background:#ffb347}.gl{opacity:.55;padding:6px 0;border-bottom:1px solid #eee}</style>';
+ if(!x)return style+`<section class="panel hero"><div><p class="eyebrow">Parcours terminé</p><h1>Bravo, tu as tout réussi !</h1><p class="lead">Tu as validé toutes les étapes des chapitres 3 et 5. Tu peux réviser dans « Plus ».</p>${bar}<div class="row"><button class="btn purple big" data-act="plus">Plus : jeux, boxes, révisions</button></div></div><div class="stage">${horse()}</div></section>`;
+ setChapter(x.ch);
+ const st=stepsOf(x),nx=st.find(s=>!s.done),gi=gxOf(x),dn=dueCards().length;
+ const lab={lu:'Lire la leçon',app:gi.fiche?'Réciter ma fiche':'Lire ma fiche',rev:'Revoir mes erreurs',prac:'M’entraîner',test:gi.tries?'Refaire le test':'Passer le test'}[nx.k];
+ let banner='';
+ if(g.stopped)banner=`<div class="note" style="margin-top:12px"><b>C’est bon pour aujourd’hui !</b> Tu as travaillé ${m} min. Reviens demain pour la suite.<div class="row mt"><button class="btn orange" data-act="gmore">Je veux continuer encore ~${SESS} min</button><button class="btn blue" data-act="journal">Envoyer mon rapport</button></div></div>`;
+ else if(offer(x))banner=`<div class="note" style="margin-top:12px"><b>C’est bon pour aujourd’hui !</b> Tu as travaillé ${m} minutes, bravo. Tu peux t’arrêter ici, ou continuer ~${SESS} minutes de plus si tu le souhaites (plus longtemps si la leçon l’exige).<div class="row mt"><button class="btn green big" data-act="gstop">Je m’arrête là</button><button class="btn orange big" data-act="gmore">Je continue encore ~${SESS} min</button></div></div>`;
+ else if(m>=limitMin())banner=`<p class="tiny mt">Tu travailles depuis ${m} min : encore quelques étapes pour finir proprement cette leçon, puis tu pourras faire une pause.</p>`;
+ const main=(g.stopped||offer(x))?'':`<button class="btn green big" data-act="gdo">${lab}</button>`;
+ return style+`<section class="panel hero"><div><p class="eyebrow">Aujourd’hui · ${CHT[x.ch]}</p><h1>Étape ${doneN+1} sur ${n}</h1><p class="lead"><b>${esc(x.L.title)}</b> — ${esc(x.L.sub||'')}</p>${bar}<p class="tiny">${doneN} étape${doneN>1?'s':''} réussie${doneN>1?'s':''} · ${m} min aujourd’hui</p><div class="row mt">${main}</div>${banner}</div><div class="stage">${horse()}</div></section>
+ <section class="panel" style="margin-top:18px"><h2>Cette leçon, pas à pas</h2>${st.map((s,i)=>`<div class="gst ${s.done?'ok':s===nx?'on':''}"><div class="gn">${s.done?'✓':i+1}</div><div><b>${s.t}</b><div class="tiny">${s.d}</div>${s===nx&&s.k==='app'?`<div class="tiny mt">Fiche lue : ${gi.fiche?'oui':'pas encore'} · Récitée : ${gi.rec?'oui':'pas encore'}</div>`:''}${s.k==='test'&&gi.tries?`<div class="tiny">${gi.tries} essai${gi.tries>1?'s':''} déjà.</div>`:''}</div></div>`).join('')}</section>
+ <section class="panel" style="margin-top:18px"><h2>La suite du parcours</h2>${all.filter(a=>a!==x&&!doneOf(a.ch,a.i)).slice(0,6).map(a=>`<div class="gl">🔒 ${esc(a.L.title)} <span class="tiny">· ${CHT[a.ch].split('·')[0]}</span></div>`).join('')||'<p class="tiny">C’est la dernière étape !</p>'}<p class="tiny mt">Les leçons s’ouvrent une par une, dans l’ordre, quand tu réussis le test.</p></section>
+ <div class="row mt">${dn?`<button class="btn blue" data-act="boxes">Réviser mes ${dn} fiche${dn>1?'s':''} du jour</button>`:''}<button class="btn gray" data-act="plus">Plus : jeux, carnet, journal…</button></div>`};
+/* ----- actions ----- */
+const curX=()=>{const x=cur();if(x)setChapter(x.ch);return x};
+const startGPrac=x=>{setChapter(x.ch);startRun({title:'Je m’entraîne · '+thTitle(x.i),kind:'gprac',lesson:x.i,ch:x.ch,qs:pracSet(x.i,6),again:()=>startGPrac(x)})};
+function gTestQs(x){setChapter(x.ch);const L=LESSONS[x.i],seen=new Set(),out=[];
+ const add=q=>{if(q&&!seen.has(q.prompt)){seen.add(q.prompt);out.push(q);return true}return false};
+ buildTest(L).forEach(add);buildTest(L).forEach(q=>{if(out.length<6)add(q)});
+ const pl=PRL(x.i);for(let k=0,g=0;k<2&&pl.length&&g<20;g++){if(add(pick(pl)()))k++}
+ const ts=theoSet(x.i,2);ts.forEach(add);
+ let g=0;while(out.length<10&&g++<30)add(pick(L.test)());return out.slice(0,10)}
+const startGTest=x=>{setChapter(x.ch);startRun({title:'Test · '+x.L.title,kind:'gtest',lesson:x.i,ch:x.ch,qs:gTestQs(x),again:()=>startGTest(x)})};
+Object.assign(ACT,{
+ plus:()=>go('plus'),gpath:()=>{GT.th=false;go('home')},
+ gdo:()=>{const x=curX();if(!x)return;const s=nextStep(x),g=gxOf(x);GT.th=false;
+  if(s.k==='lu'){GT.lesson=true;LS={l:x.i,s:0};lessonShow()}
+  else if(s.k==='app'){GT.th=true;if(!g.fiche)ACT.thRead({dataset:{l:String(x.i)}});else ACT.thRec({dataset:{l:String(x.i)}})}
+  else if(s.k==='rev')go('greview');
+  else if(s.k==='prac')startGPrac(x);
+  else startGTest(x)},
+ gstop:()=>{GS().stopped=true;save();go('gstop')},
+ gmore:()=>{const g=GS();g.stopped=false;g.until=minToday()+SESS;save();draw()},
+ gagain:()=>GRES&&GRES.again&&GRES.again(),
+ grev:()=>{const x=curX();if(!x)return;const g=gxOf(x),t=document.getElementById('gsay');g.say=t?t.value.trim():'';if(g.say)try{jlog('gtest',`Ce que je n’ai pas compris (${x.L.title}) : ${g.say}`)}catch(e){}g.rev=true;save();go('home')},
+ epreuveGo:()=>go('home')});
+/* lecture : fin de la leçon -> retour au parcours */
+lessonFinish=function(){const first=!SEEN()[LS.l];SEEN()[LS.l]=true;if(first){S.carrots+=5;S.xp+=15}save();GT.lesson=false;go('home')};
+/* fiche lue / récitée */
+const _thR=ACT.thRead;ACT.thRead=function(el){const x=cur();if(GT.th&&x&&+el.dataset.l===x.i){gxOf(x).fiche=true;save()}_thR(el)};
+const _rr=ACT.rcRate;ACT.rcRate=function(el){_rr(el);try{const x=cur();if(GT.th&&x&&RC.l===x.i&&RC.i>=RC.list.length){gxOf(x).rec=true;save()}}catch(e){}};
+const bk=h=>GT.th?h.replace(/data-act="theorie"/g,'data-act="gpath"'):h;
+const _rcS=SCREENS.recite;SCREENS.recite=()=>bk(_rcS());
+const _thS=SCREENS.thread;SCREENS.thread=l=>bk(_thS(l)).replace(/<button class="btn gray" data-act="gpath">Retour<\/button>/,GT.th?'<button class="btn green big" data-act="gdo">Réciter ma fiche</button><button class="btn gray" data-act="gpath">Retour</button>':'<button class="btn gray" data-act="theorie">Retour</button>');
+const _thA=ACT.theorie;ACT.theorie=function(){GT.th=false;_thA()};
+/* fin de série */
+const _fr=finishRun;finishRun=function(){_fr();const R=RUN;if(!R||(R.kind!=='gprac'&&R.kind!=='gtest'))return;
+ const x=pathAll().find(a=>a.ch===R.ch&&a.i===R.lesson),g=gxOf(x),n=R.res.length,ok=R.res.filter(r=>r.ok).length,need=R.kind==='gtest'?Math.ceil(.8*n):Math.ceil(.66*n),pass=ok>=need;
+ const miss=R.res.map((r,i)=>r.ok?null:{p:strip(R.qs[i].prompt),a:strip(String(R.qs[i].ans!=null?R.qs[i].ans:(R.qs[i].answer!=null?R.qs[i].answer:''))),e:strip(R.qs[i].explain||'')}).filter(Boolean);
+ let head,sub='';
+ if(R.kind==='gprac'){if(pass){g.prac=true;S.carrots+=5;head='Entraînement réussi !'}else head='Pas encore. On recommence avec d’autres exercices.'}
+ else{g.tries++;
+  if(pass){doneSet(x);S.carrots+=15;S.xp+=30;GS().lessons++;head='Test réussi ! Étape suivante ouverte.'}
+  else{g.miss=miss.slice(0,12);g.rev=false;g.prac=false;head='Pas encore 80 %. On revoit ce qui n’a pas marché, puis on refait un test.'}
+  try{jlog('gtest',`Test d’étape · ${x.L.title} : ${ok}/${n} ${pass?'réussi':'non réussi'} (essai ${g.tries})`,{l:x.i,kind:'gtest'});ntSend('Test d’étape',`${x.L.title} : ${ok}/${n} ${pass?'– réussi, étape suivante ouverte':'– non réussi, révision demandée'} (essai ${g.tries}).`)}catch(e){}}
+ save();GRES={kind:R.kind,pass,ok,n,need,head,miss,x,again:R.again};go('gres')};
+function doneSet(x){const m=x.ch===5?(S.les5=S.les5||{}):(S.les=S.les||{});m[x.i]=true}
+let GRES=null;
+SCREENS.gres=()=>{const r=GRES;if(!r)return SCREENS.home();const nxt=cur();
+ return`<div class="qwrap" style="max-width:820px"><section class="panel center"><p class="eyebrow">${r.kind==='gtest'?'Test de l’étape':'Entraînement'}</p><h1>${r.head}</h1><div class="sgrid"><div class="sbox"><b>${r.ok} sur ${r.n}</b><span>bonnes réponses (il en faut ${r.need})</span></div></div>
+ ${r.miss.length?`<div style="text-align:left"><h2 style="margin:14px 0 8px">Ce qui n’a pas marché</h2>${r.miss.map(m=>`<div class="lbox" style="margin-top:8px"><b>${esc(m.p)}</b><p style="margin-top:6px">Bonne réponse : <b>${esc(m.a)}</b></p>${m.e?`<p class="tiny" style="margin-top:4px">${esc(m.e)}</p>`:''}</div>`).join('')}<p class="tiny mt">Ces questions sont dans ton carnet d’erreurs.</p></div>`:''}
+ <div class="row center mt">${r.kind==='gprac'&&!r.pass?`<button class="btn green big" data-act="gagain">Refaire des exercices</button>`:''}<button class="btn ${r.pass||r.kind==='gtest'?'green big':'gray'}" data-act="home">${r.kind==='gtest'&&!r.pass?'Continuer':nxt&&r.pass?'Continuer':'Retour à Aujourd’hui'}</button></div></section></div>`};
+SCREENS.greview=()=>{const x=curX();if(!x)return SCREENS.home();const g=gxOf(x);
+ return`<div class="qwrap" style="max-width:820px"><div class="qhead"><div class="qtitle">Je revois mes erreurs</div></div><section class="panel"><p>Au dernier test, voici ce qui n’a pas marché. Lis chaque correction <b>avec attention</b> : c’est comme ça que ça rentre.</p>
+ ${g.miss.map(m=>`<div class="lbox" style="margin-top:10px"><b>${esc(m.p)}</b><p style="margin-top:6px">Bonne réponse : <b>${esc(m.a)}</b></p>${m.e?`<p class="tiny" style="margin-top:4px">${esc(m.e)}</p>`:''}</div>`).join('')||'<p>Rien à revoir.</p>'}
+ <h3 style="margin:16px 0 6px">Qu’est-ce que tu n’as pas compris ? (facultatif)</h3><div class="form"><textarea id="gsay" rows="3" placeholder="Écris avec tes mots, papa le verra dans ton rapport">${esc(g.say||'')}</textarea></div>
+ <div class="row mt"><button class="btn orange" data-act="gdo2" data-w="lecon">Relire la leçon</button><button class="btn orange" data-act="gdo2" data-w="fiche">Relire ma fiche</button></div>
+ <div class="row center mt"><button class="btn green big" data-act="grev">J’ai compris, je m’entraîne</button></div></section></div>`};
+ACT.gdo2=el=>{const x=curX();if(!x)return;if(el.dataset.w==='lecon'){GT.lesson=true;LS={l:x.i,s:0};lessonShow()}else{GT.th=true;ACT.thRead({dataset:{l:String(x.i)}})}};
+SCREENS.gstop=()=>{const m=minToday(),g=GS();return`<div class="qwrap" style="max-width:720px"><section class="panel center"><p class="eyebrow">Fin de séance</p><h1>À demain !</h1><p class="lead">Tu as travaillé ${m} minutes aujourd’hui${g.lessons?` et réussi ${g.lessons} étape${g.lessons>1?'s':''}`:''}. Bravo.</p><p class="tiny">${daySummary()}</p>
+ <div class="row center mt"><button class="btn blue big" data-act="journal">Envoyer mon rapport à papa</button><button class="btn orange" data-act="gmore">Finalement, je continue ~${SESS} min</button><button class="btn gray" data-act="home">Retour</button></div></section></div>`};
+/* liste des leçons : relecture seulement, pas de saut */
+SCREENS.etapes=()=>`<div class="qwrap" style="max-width:820px"><div class="qhead"><div class="qtitle">Relire une leçon</div></div><section class="panel"><p class="tiny">Tu peux relire les leçons déjà vues. Pour avancer, passe par la page « Aujourd’hui » : on ne saute pas de matière.</p><div class="mt">${LESSONS.map((L,i)=>{const ok=!!(LESS()[i]||SEEN()[i]);return`<div class="stp ${ok?'':'lock'}"><div class="num ${LESS()[i]?'ok':'lock'}">${LESS()[i]?'✓':i+1}</div><div><b>${L.title}</b><div class="tiny">${L.sub}</div></div><div class="row">${ok?`<button class="btn small green" data-act="lessonStart" data-l="${i}">Relire</button>`:'<span class="pill">À venir</span>'}</div></div>`}).join('')}</div></section></div>`;
+/* navigation */
+MENUS.push('plus','gstop');NEEDBACK.push('plus','gres','greview','gstop');
+window.G24={gres:()=>GRES,minToday,cur,pathAll};KL.gprac='Je m’entraîne';KL.gtest='Test d’étape';
+})();
+
 draw();
 </script>
 
