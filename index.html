@@ -2111,14 +2111,373 @@ try{if(localStorage.getItem('ecurie-epoch')!==EPOCH){
  S=JSON.parse(JSON.stringify(DEF));S.les=S.les||{};S.lseen=S.lseen||{};S.les5=S.les5||{};S.lseen5=S.lseen5||{};
  J={since:Date.now(),resets:0,sent:{},days:{}};try{setChapter(3)}catch(e){}
  save();jsave();localStorage.setItem('ecurie-epoch',EPOCH)}}catch(e){}
-const MENUS=['home','games','boxes','course','atelier','notes','horse','journal','sauvegarde','intro','etapes'];
-const BUSY=['run','sprint','tree','card','atelierm'];
-const NEEDBACK=['run','sprint','tree','card','atelierm','course','boxes','horse','etapes','lecon'];
+const MENUS=['home','games','boxes','course','atelier','notes','horse','journal','sauvegarde','intro','etapes','theorie'];
+const BUSY=['run','sprint','tree','card','atelierm','recite'];
+const NEEDBACK=['run','sprint','tree','card','atelierm','course','boxes','horse','etapes','lecon','theorie','thread','recite'];
 let MENU='home',MARG=null;
 const _goB=go;go=function(s,a){if(MENUS.includes(s)){MENU=s;MARG=a}_goB(s,a)};
 const _drawB=draw;draw=function(){_drawB();try{if(NEEDBACK.includes(SCR)){const m=document.querySelector('.main');if(m&&!m.querySelector('.backrow')){const d=document.createElement('div');d.className='backrow';d.style.cssText='margin:0 0 10px';d.innerHTML=`<button class="btn small gray" data-act="backx">${BUSY.includes(SCR)?'← Quitter':SCR==='lecon'?'← Quitter la leçon':'← Retour'}</button>`;m.insertBefore(d,m.firstChild)}}}catch(e){}};
 ACT.backx=()=>{if(BUSY.includes(SCR)){if(!confirm('Quitter cet exercice ? Ta série en cours ne sera pas comptée.'))return;go(MENU&&MENU!==SCR?MENU:'home',MARG)}else if(SCR==='lecon')go(MENU&&MENU!=='lecon'?MENU:'etapes',MARG);else go('home')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&NEEDBACK.includes(SCR)&&!BUSY.includes(SCR)){ACT.backx()}});
+
+
+/* ===== p22 : espace Théorie + méthodes imposées (PGCD / PPCM / fractions) ===== */
+const THS='Théorie';
+const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const lessonOf=i=>LESSONS.findIndex(L=>(L.cards||[]).includes(i));
+const cardsOf=l=>(l==null||l<0)?BASE.map((_,i)=>i):((LESSONS[l]&&LESSONS[l].cards)||[]);
+const THD=()=>S.th||(S.th={read:{}});
+const thKey=l=>S.ch+'-'+l;
+function thWrongs(i,n){const l=lessonOf(i),own=cardsOf(l).filter(j=>j!==i),rest=BASE.map((_,j)=>j).filter(j=>j!==i&&!own.includes(j));const out=[];for(const j of shuffle(own).concat(shuffle(rest))){const a=BASE[j][1];if(a!==BASE[i][1]&&!out.includes(a))out.push(a);if(out.length>=n)break}return out}
+function thCloze(i){const q=BASE[i][0],a=BASE[i][1];const toks=(a.match(/\d+|[A-Za-zÀ-ÿ]{6,}/g)||[]).filter(t=>!nrm(q).includes(nrm(t)));if(!toks.length||a.length<22)return null;
+ const w=pick(toks),re=new RegExp('(?<![\\dA-Za-zÀ-ÿ])'+w+'(?![\\dA-Za-zÀ-ÿ])'),blank=a.replace(re,'_____');if(blank===a)return null;let opts;
+ if(/^\d+$/.test(w)){const n=+w;const c=uniq([n+1,n-1,n*2,n+2,n+10,n+3].filter(x=>x>0&&x!==n)).slice(0,3);if(c.length<3)return null;opts=c.map(String)}
+ else{const pool=uniq(BASE.flatMap(c=>c[1].match(/[A-Za-zÀ-ÿ]{6,}/g)||[]).filter(t=>nrm(t)!==nrm(w)&&!nrm(a).includes(nrm(t))));if(pool.length<3)return null;opts=shuffle(pool).slice(0,3)}
+ return mkQcm(THS,`${q}  Complète la réponse : « ${blank} »`,w,opts,`À retenir : ${a}`,'Relis ta fiche de théorie.',35)}
+function thQcm(i){const w=thWrongs(i,3);if(w.length<2)return null;return mkQcm(THS,BASE[i][0],BASE[i][1],w,`À retenir : ${BASE[i][1]}`,'Relis ta fiche de théorie.',45)}
+function thTf(i){const q=BASE[i][0],a=BASE[i][1],w=thWrongs(i,1)[0],shown=(Math.random()<.5||!w)?a:w,v=shown===a;
+ return{skill:THS,type:'tf',prompt:`Vrai ou faux ?  « ${q} »  Réponse proposée : « ${shown} »`,answer:v,ans:v?'Vrai':'Faux',explain:`La bonne réponse est : ${a}`,hint:'Relis ta fiche de théorie.',t:35}}
+function theoQ(i){const r=Math.random();let q=null;if(r<.45)q=thCloze(i);if(!q&&r<.8)q=thQcm(i);return q||thTf(i)}
+function theoSet(l,n){const idx=shuffle(cardsOf(l)),out=[],seen=new Set();let g=0;while(out.length<n&&g<n*4&&idx.length){const q=theoQ(idx[g%idx.length]);g++;if(!seen.has(q.prompt)){seen.add(q.prompt);out.push(q)}}return out}
+const thTitle=l=>l==null?CHT[S.ch]:LESSONS[l].title;
+function startTheoTest(l){startRun({title:'Test de théorie · '+thTitle(l),kind:'theorie',qs:theoSet(l,l==null?10:6),again:()=>startTheoTest(l)})}
+/* --- écrans --- */
+const thStatus=l=>THD().read[thKey(l)]?'fiche lue':'pas encore lue';
+SCREENS.theorie=()=>`<div class="qwrap" style="max-width:900px"><div class="qhead"><div class="qtitle">Théorie · ${CHT[S.ch]}</div></div><section class="panel">
+ <p>Pour réussir une interro, il ne suffit pas de savoir calculer : il faut aussi <b>connaître la théorie</b> (définitions, règles, critères) et savoir l’expliquer.</p>
+ ${lab('tip','La méthode en 3 temps','<b>1. Lis</b> la fiche et dis-la à voix haute. <b>2. Teste-toi</b> avec des questions. <b>3. Récite</b> sans regarder, comme à l’oral. Recommence jusqu’à ce que ça sorte tout seul.')}
+ <div class="row mt"><button class="btn green big" data-act="thTestAll">Test sur tout le chapitre</button><button class="btn purple big" data-act="thRecAll">Récite tout le chapitre</button></div>
+ <h2 style="margin:18px 0 10px">Étape par étape</h2>
+ ${LESSONS.map((L,l)=>`<div class="rate"><div><b>${esc(L.title)}</b><small>${cardsOf(l).length} points à savoir · ${thStatus(l)}</small></div><div class="rbtns"><button class="btn small blue" data-act="thRead" data-l="${l}">Lire</button><button class="btn small green" data-act="thTest" data-l="${l}">Me tester</button><button class="btn small purple" data-act="thRec" data-l="${l}">Réciter</button><button class="btn small orange" data-act="thPrac" data-l="${l}">Appliquer</button></div></div>`).join('')}
+ </section></div>`;
+SCREENS.thread=l=>{const L=LESSONS[l];return`<div class="qwrap" style="max-width:900px"><div class="qhead"><div class="qtitle">Fiche · ${esc(L.title)}</div></div><section class="panel">
+ ${lab('key','À savoir','Lis chaque point, puis cache la réponse avec ta main et essaie de la dire. Quand tu l’as, passe au suivant.')}
+ ${cardsOf(l).map(i=>`<div class="lbox" style="margin-top:12px"><b>${esc(BASE[i][0])}</b><p style="margin-top:6px">${esc(BASE[i][1])}</p></div>`).join('')}
+ <div class="row center mt"><button class="btn green big" data-act="thTest" data-l="${l}">Je me teste</button><button class="btn purple big" data-act="thRec" data-l="${l}">Je récite</button><button class="btn gray" data-act="theorie">Retour</button></div></section></div>`};
+let RC=null;
+function startRecite(l){const list=shuffle(cardsOf(l)).slice(0,l==null?10:8);RC={l,list,i:0,show:false,txt:'',res:[]};go('recite')}
+const keyws=a=>uniq((a.match(/\d+|[A-Za-zÀ-ÿ]{4,}/g)||[]).map(nrm)).filter(w=>!['avec','dans','pour','plus','sont','elle','nous','leur','tout','mais','comme','sans','donc','chaque','quand','entre','cette','dont','tous','toute','être','fait'].includes(w));
+SCREENS.recite=()=>{const C=RC;if(C.i>=C.list.length){const g=C.res.filter(x=>x.v===2).length,p=C.res.filter(x=>x.v===1).length,m=C.res.filter(x=>x.v===0).length,bad=C.res.filter(x=>x.v<2);
+ return`<div class="qwrap" style="max-width:820px"><div class="qhead"><div class="qtitle">Récitation terminée</div></div><section class="panel"><h2>${g} sue${g>1?'s':''} · ${p} presque · ${m} à revoir</h2>
+ ${bad.length?`<p class="mt">À relire :</p>${bad.map(x=>`<div class="lbox" style="margin-top:8px"><b>${esc(BASE[x.i][0])}</b><p style="margin-top:6px">${esc(BASE[x.i][1])}</p></div>`).join('')}<p class="tiny mt">Ces fiches sont aussi dans tes boxes pour les revoir demain.</p>`:'<p class="mt">Tout est sorti tout seul. Bravo !</p>'}
+ <div class="row center mt">${bad.length?'<button class="btn orange big" data-act="rcAgain">Réciter les fiches à revoir</button>':''}<button class="btn green big" data-act="theorie">Retour à la théorie</button></div></section></div>`}
+ const i=C.list[C.i],q=BASE[i][0],a=BASE[i][1];let body;
+ if(!C.show)body=`<p class="tiny">Dis ta réponse à voix haute, ou écris-la ici, <b>sans regarder ta fiche</b>. Puis clique sur « Voir la réponse ».</p><div class="form" style="margin-top:10px"><textarea id="rctxt" rows="3" placeholder="Ta réponse (facultatif)">${esc(C.txt)}</textarea></div><div class="row mt"><button class="btn blue big" data-act="rcShow">Voir la réponse</button></div>`;
+ else{const n=nrm(C.txt),k=keyws(a),found=k.filter(w=>n.includes(w)),miss=k.filter(w=>!n.includes(w));
+  body=`<div class="lbox key"><b class="lab">La réponse du cours</b><div>${esc(a)}</div></div>${C.txt?`<p class="tiny" style="margin-top:10px">Ta réponse : ${esc(C.txt)}</p><p class="tiny">Mots importants retrouvés : <b>${found.length} sur ${k.length}</b>${miss.length?` · à retenir : <b>${esc(miss.slice(0,6).join(', '))}</b>`:''}</p>`:''}
+  <h3 style="margin:14px 0 8px">Sois honnête : comment c’était ?</h3><div class="row"><button class="btn green" data-act="rcRate" data-v="2">Je l’avais</button><button class="btn orange" data-act="rcRate" data-v="1">Presque</button><button class="btn red" data-act="rcRate" data-v="0">Pas encore</button></div>`}
+ return`<div class="qwrap" style="max-width:820px"><div class="qhead"><div class="qtitle">Récite ta leçon</div><span class="pill">Fiche ${C.i+1} sur ${C.list.length}</span></div><section class="panel"><h2 style="margin-bottom:12px">${esc(q)}</h2>${body}</section></div>`};
+Object.assign(ACT,{
+ theorie:()=>go('theorie'),
+ thRead:el=>{const l=+el.dataset.l;THD().read[thKey(l)]=Date.now();save();try{jlog('theoread',`Fiche de théorie lue : ${LESSONS[l].title}`,{l})}catch(e){}go('thread',l)},
+ thTest:el=>startTheoTest(+el.dataset.l),thTestAll:()=>startTheoTest(null),
+ thRec:el=>startRecite(+el.dataset.l),thRecAll:()=>startRecite(null),
+ rcShow:()=>{const t=document.getElementById('rctxt');RC.txt=t?t.value.trim():'';RC.show=true;draw()},
+ rcRate:el=>{const v=+el.dataset.v,i=RC.list[RC.i];RC.res.push({i,v,kw:RC.txt?keyws(BASE[i][1]).filter(w=>nrm(RC.txt).includes(w)).length/Math.max(1,keyws(BASE[i][1]).length):null});
+  try{jlog('theo',`Récitation : ${BASE[i][0]} → ${['pas encore','presque','sue'][v]}`,{rec:v})}catch(e){}
+  if(v<2){S.cards[(S.ch===5?'f':'b')+i]={box:1,due:Date.now()}}else{S.carrots+=2;S.xp+=4}
+  save();RC.i++;RC.show=false;RC.txt='';
+  if(RC.i>=RC.list.length){const g=RC.res.filter(x=>x.v===2).length,p=RC.res.filter(x=>x.v===1).length,m=RC.res.filter(x=>x.v===0).length;try{ntSend('Récitation de théorie',`${thTitle(RC.l)} : ${g} sue${g>1?'s':''}, ${p} presque, ${m} à revoir sur ${RC.res.length} fiches.`)}catch(e){}}
+  draw()},
+ rcAgain:()=>{const bad=RC.res.filter(x=>x.v<2).map(x=>x.i);RC={l:RC.l,list:shuffle(bad),i:0,show:false,txt:'',res:[]};draw()}
+});
+/* accueil + jeux + épreuves */
+const _hth=SCREENS.home;SCREENS.home=()=>_hth().replace('<div class="tiles">','<div class="tiles"><button class="tile" data-act="theorie"><div class="tband" style="--tc:#e0558a">'+icoBook()+'</div><div class="tbody"><b>La théorie</b><span>Lire, se tester, réciter : indispensable pour les interros.</span></div></button>');
+const GTHEO={n:'Théorie : définitions et règles',d:'Complète la règle, choisis la bonne définition, vrai ou faux : le cours doit être su par cœur.',k:'set',c:'#e0558a',mk:()=>theoSet(null,8)};
+CHAP[3].games.theo=GTHEO;CHAP[5].games.theo=GTHEO;
+const _skRun=SCREENS.run;SCREENS.run=()=>{let h=_skRun();try{if(RUN.qs[RUN.i].skill===THS)h=h.replace('<span class="pill sk"></span>','<span class="pill sk">Théorie</span>')}catch(e){}return h};
+/* ===== méthodes imposées : questions « procédure » étape par étape ===== */
+INSTR.proc='Suis la méthode du cours : réponds à chaque étape, dans l’ordre.';
+const pNum=(label,answer,short)=>({label,type:'num',answer,short:short||String(answer)});
+const pQcm=(label,right,wrongs,short)=>{const opts=shuffle(uniq([right,...wrongs]));return{label,type:'qcm',opts,answer:opts.indexOf(right),ans:right,short:short||right}};
+const mkProc=(skill,prompt,steps,explain,t)=>({skill,type:'proc',prompt,steps,ans:steps.map(s=>s.short).join(' → '),explain,hint:'Chaque étape te rapproche de la réponse. Ne saute rien.',t:t||150});
+const DEFIRR=()=>pQcm('Avant de commencer : qu’est-ce qu’une fraction irréductible ?','Une fraction dont le numérateur et le dénominateur n’ont aucun diviseur commun autre que 1 (leur PGCD vaut 1)',['Une fraction dont le numérateur est plus petit que le dénominateur','Une fraction dont le dénominateur est un nombre premier','Une fraction qui s’écrit avec un nombre décimal limité'],'définition : PGCD = 1');
+function gProcSimp(){if(Math.random()<.22){let p,q;do{p=rnd(2,13);q=rnd(3,15)}while(p===q||gcd(p,q)!==1||p>=q*2);
+  return mkProc('simp',`Peut-on encore simplifier la fraction ${p} / ${q} ? Justifie avec la méthode du cours.`,[DEFIRR(),pNum(`Calcule le PGCD(${p} ; ${q}).`,1,'PGCD = 1'),pQcm(`Conclus : la fraction ${p} / ${q} est-elle irréductible ?`,'Oui, elle est déjà irréductible',['Non, on peut encore la simplifier'])],
+  `PGCD(${p} ; ${q}) = 1 : le numérateur et le dénominateur n’ont aucun diviseur commun autre que 1. La fraction ${p} / ${q} est déjà irréductible, il n’y a rien à simplifier.`)}
+ let g,p,q;do{g=pick([2,3,4,5,6,7,8,9,12]);p=rnd(2,11);q=rnd(2,13)}while(p===q||gcd(p,q)!==1||p>=q*3);const a=p*g,b=q*g;
+ return mkProc('simp',`Rends la fraction ${a} / ${b} irréductible, en utilisant la méthode du cours (le PGCD).`,[DEFIRR(),pNum(`Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${g}`),pNum(`Divise le numérateur ${a} par ${g}. Que obtiens-tu ?`,p,`numérateur ${p}`),pNum(`Divise le dénominateur ${b} par ${g}. Que obtiens-tu ?`,q,`dénominateur ${q}`),pQcm(`Vérifie : pourquoi ${p} / ${q} est-elle bien irréductible ?`,`Parce que PGCD(${p} ; ${q}) = 1`,[`Parce que ${p} est plus petit que ${q}`,`Parce que ${q} est un nombre pair`,'Parce qu’on a divisé une seule fois'])],
+ `${euclide(a,b).steps.join(' ; ')} donc PGCD(${a} ; ${b}) = ${g}. On divise le haut et le bas par ${g} : ${a} / ${b} = ${p} / ${q}. Une fraction est irréductible quand PGCD(numérateur ; dénominateur) = 1 : ici PGCD(${p} ; ${q}) = 1.`,170)}
+function gProcEgal(){let a,b,c,d,eq=Math.random()<.5;do{a=rnd(2,9);b=rnd(a+1,12);if(eq){const k=rnd(2,5);c=a*k;d=b*k}else{c=rnd(2,15);d=rnd(c+1,20)}}while(!eq&&a*d===b*c);
+ return mkProc('egal',`Les fractions ${a} / ${b} et ${c} / ${d} sont-elles égales ? Utilise le produit en croix.`,[pQcm('Avant de commencer : quand deux fractions a / b et c / d sont-elles égales ?','Quand a × d = b × c (les produits en croix sont égaux)',['Quand a + d = b + c','Quand a = c ou b = d','Quand elles ont le même numérateur'],'règle : a × d = b × c'),pNum(`Calcule ${a} × ${d}.`,a*d,`${a} × ${d} = ${a*d}`),pNum(`Calcule ${b} × ${c}.`,b*c,`${b} × ${c} = ${b*c}`),pQcm('Conclus : les deux fractions sont-elles égales ?',a*d===b*c?'Oui, elles sont égales':'Non, elles sont différentes',[a*d===b*c?'Non, elles sont différentes':'Oui, elles sont égales'])],
+ `Produit en croix : ${a} × ${d} = ${a*d} et ${b} × ${c} = ${b*c}. ${a*d===b*c?'Les deux produits sont égaux : les fractions sont égales.':'Les deux produits sont différents : les fractions ne sont pas égales.'}`)}
+function gProcCmp(){let a,b,c,d,m;do{b=rnd(3,12);d=rnd(3,12);m=lcm(b,d);a=rnd(1,b-1);c=rnd(1,d-1)}while(b===d||m>40||m===b||m===d||a*d===b*c);
+ const x=a*m/b,y=c*m/d,big=x>y?`${a} / ${b}`:`${c} / ${d}`;
+ return mkProc('comp',`Compare ${a} / ${b} et ${c} / ${d} en les mettant au même dénominateur (avec le PPCM).`,[pQcm('Avant de commencer : pour comparer deux fractions, que doit-on faire d’abord ?','Les écrire avec le même dénominateur (un multiple commun, le PPCM)',['Additionner les numérateurs entre eux','Comparer seulement les dénominateurs','Multiplier les deux fractions'],'même dénominateur'),pNum(`Calcule le PPCM(${b} ; ${d}).`,m,`PPCM = ${m}`),pNum(`Écris ${a} / ${b} avec le dénominateur ${m}. Quel est le numérateur ?`,x,`${a} / ${b} = ${x} / ${m}`),pNum(`Écris ${c} / ${d} avec le dénominateur ${m}. Quel est le numérateur ?`,y,`${c} / ${d} = ${y} / ${m}`),pQcm('Quelle fraction est la plus grande ?',big,[x>y?`${c} / ${d}`:`${a} / ${b}`])],
+ `PPCM(${b} ; ${d}) = ${m}. ${a} / ${b} = ${x} / ${m} et ${c} / ${d} = ${y} / ${m}. Même dénominateur : on compare les numérateurs ${x} et ${y}. La plus grande est ${big}.`)}
+function gProcProb(){const P=[12,15,18,20,24,30,36,40,45,48,60];let a,b;do{a=pick(P);b=pick(P)}while(a===b||gcd(a,b)===1||a%b===0||b%a===0);const g=gcd(a,b),m=lcm(a,b);
+ if(Math.random()<.5)return mkProc('problemes',`Un club a ${a} pommes et ${b} carottes. Il veut faire le plus grand nombre possible de paniers identiques, sans rien jeter. Utilise la méthode du cours.`,[pQcm('Quel outil faut-il ? (partager en groupes identiques, ou se retrouver ?)','PGCD',['PPCM']),pNum(`Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${g}`),pNum('Combien de pommes y a-t-il dans chaque panier ?',a/g,`${a/g} pommes`),pNum('Combien de carottes y a-t-il dans chaque panier ?',b/g,`${b/g} carottes`)],
+  `On partage en paniers identiques et on veut le plus possible : c’est un PGCD. PGCD(${a} ; ${b}) = ${g}, donc ${g} paniers avec ${a/g} pommes et ${b/g} carottes chacun.`,170);
+ return mkProc('problemes',`Deux cavaliers partent ensemble. L’un fait un tour de piste en ${a} minutes, l’autre en ${b} minutes. Ils se retrouvent au point de départ en même temps. Utilise la méthode du cours.`,[pQcm('Quel outil faut-il ? (partager en groupes identiques, ou se retrouver ?)','PPCM',['PGCD']),pNum(`Calcule le PPCM(${a} ; ${b}).`,m,`PPCM = ${m}`),pNum('Combien de tours a fait le premier cavalier ?',m/a,`${m/a} tours`),pNum('Combien de tours a fait le second cavalier ?',m/b,`${m/b} tours`)],
+  `Se retrouver au même moment : c’est un PPCM. PPCM(${a} ; ${b}) = ${m} minutes. Premier cavalier : ${m} ÷ ${a} = ${m/a} tours. Second : ${m} ÷ ${b} = ${m/b} tours.`,170)}
+function gProcEuclide(){let a,b,ch;do{b=rnd(7,40);a=b+rnd(5,70);ch=[];let x=a,y=b;while(y){ch.push([x,y,x%y]);const r=x%y;x=y;y=r}}while(ch.length<3||ch.length>4||gcd(a,b)===1);const g=gcd(a,b);
+ return mkProc('pgcd',`Calcule le PGCD(${a} ; ${b}) avec l’algorithme d’Euclide, étape par étape.`,[...ch.map(c=>pNum(`Reste de la division de ${c[0]} par ${c[1]} ?`,c[2],`${c[0]} = ${c[1]} · ${Math.floor(c[0]/c[1])} + ${c[2]}`)),pNum('Quel est le PGCD ? (le dernier reste non nul)',g,`PGCD = ${g}`)],
+ `${euclide(a,b).steps.join(' ; ')}. Le dernier reste non nul est ${g} : PGCD(${a} ; ${b}) = ${g}.`,200)}
+const PROCS={3:[gProcEuclide,gProcProb,gProcSimp],5:[gProcSimp,gProcEgal,gProcCmp,gProcProb,gProcEuclide]};
+const GPROC={n:'Méthode obligatoire',d:'Pas de raccourci : tu suis les étapes du cours (PGCD, PPCM, produit en croix) dans l’ordre. C’est ce que le prof veut voir.',k:'set',c:'#2f8f9d',mk:()=>makeN(()=>pick(PROCS[S.ch===5?5:3])(),5)};
+CHAP[3].games.proc=GPROC;CHAP[5].games.proc=GPROC;
+gIco.theo=icoBook;gIco.proc=icoLock;KL.theo='Théorie';KL.proc='Méthode obligatoire';
+HOW.theo={s:['Une question sur le cours apparaît : définition, règle ou critère.','Choisis la bonne réponse, complète la phrase ou dis si c’est vrai ou faux.','Si tu te trompes, la réponse du cours s’affiche : relis-la bien.'],w:'Au contrôle, le prof demande aussi de connaître la théorie. Ici tu la répètes un peu chaque jour, sans rien apprendre d’un coup.'};
+HOW.proc={s:['Un problème apparaît : tu dois suivre la méthode du cours, étape par étape.','À chaque étape (PGCD, PPCM, produit en croix…), tu écris le résultat avant de passer à la suivante.','Une seule erreur à une étape et la question est comptée fausse : prends le temps.'],w:'Ces méthodes reviennent tout le temps, surtout au chapitre 5. Les utiliser à chaque fois, c’est ce qui donne les points aux interros.'};
+
+function procHTML(q){const R=RUN;if(R.procQ!==q){R.procQ=q;R.proc={i:0,vals:[]}}const P=R.proc;
+ const done=P.vals.map((v,k)=>`<p class="tiny" style="margin:0 0 6px">✓ ${esc(q.steps[k].label)} → <b>${esc(String(v))}</b></p>`).join('');const s=q.steps[P.i];if(!s)return done;
+ const head=`<p style="margin:10px 0 8px"><b>Étape ${P.i+1} sur ${q.steps.length} :</b> ${esc(s.label)}</p>`;
+ if(s.type==='qcm')return done+head+`<div class="opts">${s.opts.map((o,i)=>`<button class="opt" data-act="procpick" data-i="${i}"><b>${'ABCD'[i]}</b>${esc(o)}</button>`).join('')}</div>`;
+ return done+head+`<form class="numform" data-form="proc"><input id="numin" type="text" inputmode="numeric" autocomplete="off" placeholder="Ta réponse" aria-label="Ta réponse"><button class="btn green" type="submit">Valider</button></form>`}
+function procStep(val,okv,shown){const R=RUN,q=R.qs[R.i],P=R.proc;if(R.done)return;
+ if(!okv){answerRun({fail:P.i,vals:[...P.vals,shown]});return}
+ P.vals.push(shown);P.i++;if(P.i>=q.steps.length){answerRun({fail:-1,vals:P.vals});return}
+ $('#ans').innerHTML=procHTML(q);const i=$('#numin');if(i)i.focus();beep('ok')}
+const _ahP=ansHTML;ansHTML=function(q){return q.type==='proc'?procHTML(q):_ahP(q)};
+const _ckP=check;check=function(q,r){return q.type==='proc'?!!r&&r.fail===-1:_ckP(q,r)};
+const _mtP=mineText;mineText=function(q,r){if(q.type==='proc'&&r){const s=q.steps[r.fail];return r.fail<0?'toutes les étapes':`étape ${r.fail+1} (« ${r.vals[r.fail]} » au lieu de ${s.type==='qcm'?s.ans:s.answer})`}return _mtP(q,r)};
+const _prP=POST.run;POST.run=()=>{_prP();try{const R=RUN,q=R.qs[R.i];if(q.type==='proc'){R.procQ=null;$('#ans').innerHTML=procHTML(q);const i=$('#numin');if(i)i.focus()}}catch(e){}};
+Object.assign(ACT,{procpick:el=>{const R=RUN,q=R.qs[R.i],s=q.steps[R.proc.i],i=+el.dataset.i;procStep(i,i===s.answer,s.opts[i])}});
+Object.assign(FORM,{proc:f=>{const R=RUN,q=R.qs[R.i],s=q.steps[R.proc.i],v=parseNum($('#numin',f).value);if(isNaN(v)){toast('Écris un nombre.');return}procStep(v,v===s.answer,v)}});
+/* épreuves : une question de méthode imposée + une question de théorie */
+const PMAP={simp:gProcSimp,egal:gProcEgal,comp:gProcCmp,pgcd:gProcEuclide,ppcm:gProcProb,problemes:gProcProb};
+const _seP=startEpreuve;startEpreuve=function(l){_seP(l);try{const L=LESSONS[l],R=RUN;const pl=PRL(l);if(pl.length&&R.qs.length>=5)R.qs[2]=pick(pl)();const ts=theoSet(l,1);if(ts.length&&R.qs.length>=5)R.qs[R.qs.length-1]=ts[0]}catch(e){}};
+const _epP=SCREENS.epreuve;SCREENS.epreuve=l=>{let h=_epP(l);try{const L=LESSONS[l],pm=PRL(l).length>0;h=h.replace('<h2 style="margin:14px 0 10px">Ton rythme</h2>',`<p class="tiny mt">Une question porte sur la <b>théorie</b>${pm?' et une autre te demande de <b>suivre la méthode du cours étape par étape</b> (PGCD, PPCM, produit en croix…)':''}.</p><p class="mt"><button class="btn small blue" data-act="thRead" data-l="${l}">Relire la fiche de théorie</button></p><h2 style="margin:14px 0 10px">Ton rythme</h2>`)}catch(e){}return h};
+/* rapport : la théorie est suivie à part */
+function theoLine(k){const d=J.days[k];const sk=d&&d.sk&&d.sk[THS]||[0,0],ev=(d&&d.ev)||[];const read=new Set(ev.filter(e=>e.k==='theoread').map(e=>e.l)).size,rc=ev.filter(e=>e.k==='theo'),g=rc.filter(e=>e.rec===2).length,p=rc.filter(e=>e.rec===1).length,m=rc.filter(e=>e.rec===0).length;
+ if(!sk[0]&&!read&&!rc.length)return'\nThéorie : pas travaillée aujourd’hui.';
+ return`\nThéorie : ${read} fiche${read>1?'s':''} lue${read>1?'s':''} · ${sk[0]} question${sk[0]>1?'s':''} (${pctOf(sk[1],sk[0])}) · récitations : ${g} sue${g>1?'s':''}, ${p} presque, ${m} à revoir`}
+const _dsT=daySummary;daySummary=function(k){return _dsT(k)+theoLine(k||dkey())};
+const _rtT=reportText;reportText=function(k){k=k||dkey();return _rtT(k)+theoLine(k)+'\n'};
+
+
+/* ===== p23 : de la théorie aux exercices : chaque leçon a ses exercices d'application ===== */
+const Qp=(skill,prompt,steps,explain,t)=>mkProc(skill,prompt,steps,explain,t||180);
+const others=(right,arr)=>arr.filter(x=>String(x)!==String(right));
+const fx=n=>fmtF(factors(n));
+/* ---------- chapitre 3 ---------- */
+function prDivCheck(){const d=rnd(5,12),q=rnd(3,9),r=rnd(0,d-1),a=d*q+r,q2=q-1,r2=r+d;
+ return Qp('division',`Un élève écrit ${a} = ${d} · ${q2} + ${r2}. Est-ce la division euclidienne de ${a} par ${d} ? Corrige-la si besoin.`,[
+  pQcm('Quelle condition le reste doit-il toujours respecter ?','Le reste est plus petit que le diviseur (r < d)',['Le reste est plus grand que le quotient','Le reste est un nombre pair','Le reste est toujours égal à 0'],'r < d'),
+  pQcm(`Ici le reste est ${r2} et le diviseur est ${d}. Est-ce une division euclidienne ?`,`Non : ${r2} n’est pas plus petit que ${d}`,[`Oui : ${d} · ${q2} + ${r2} = ${a}, donc c’est juste`,`Oui : le reste ${r2} est positif`],'non : r ≥ d'),
+  pNum(`Quel est le bon quotient de ${a} par ${d} ?`,q,`quotient ${q}`),pNum('Quel est le bon reste ?',r,`reste ${r}`)],
+  `L’égalité ${a} = ${d} · ${q2} + ${r2} est juste, mais le reste ${r2} n’est pas plus petit que ${d} : on peut encore faire un tour. La bonne écriture est ${a} = ${d} · ${q} + ${r}, avec ${r} < ${d}.`)}
+function prDivPossible(){const d=rnd(4,9),q=rnd(3,9);
+ return Qp('division',`Dans une division euclidienne, le diviseur est ${d} et le quotient est ${q}. Quels dividendes sont possibles ?`,[
+  pQcm('Quelle égalité utilises-tu ?',`a = ${d} · ${q} + r, avec r < ${d}`,[`a = ${d} + ${q} + r`,`a = ${d} · ${q} + r, avec r < ${q}`,`a = ${d} · ${q} − r`],'a = d · q + r'),
+  pNum('Quel est le plus petit dividende possible (reste 0) ?',d*q,`${d*q}`),pNum('Quel est le plus grand dividende possible ?',d*q+d-1,`${d*q+d-1}`),pNum('Combien de dividendes sont possibles ?',d,`${d}`)],
+  `a = ${d} · ${q} + r = ${d*q} + r avec r de 0 à ${d-1}. Les dividendes vont de ${d*q} à ${d*q+d-1} : il y en a ${d}, comme il y a ${d} restes possibles.`)}
+function prFracEncadre(){let d,a;do{d=rnd(4,19);a=rnd(d+3,d*9)}while(a%d===0);const q=Math.floor(a/d),r=a%d;
+ return Qp('fractions',`Encadre ${a} / ${d} entre deux naturels consécutifs, avec la méthode du cours.`,[
+  pQcm('Quelle opération permet de trouver l’encadrement ?',`La division euclidienne de ${a} par ${d}`,[`La somme ${a} + ${d}`,`Le produit ${a} × ${d}`,'La simplification de la fraction'],'division euclidienne'),
+  pNum(`Quel est le quotient de la division de ${a} par ${d} ?`,q,`quotient ${q}`),pNum('Quel est le reste ?',r,`reste ${r}`),
+  pQcm(`Quel est l’encadrement de ${a} / ${d} ?`,`${q} < ${a} / ${d} < ${q+1}`,[`${q-1} < ${a} / ${d} < ${q}`,`${q+1} < ${a} / ${d} < ${q+2}`,`${r} < ${a} / ${d} < ${r+1}`],'q et q + 1')],
+  `${a} = ${d} · ${q} + ${r} avec ${r} ≠ 0 : le quotient ${q} donne la partie entière, donc ${q} < ${a} / ${d} < ${q+1}. On peut aussi écrire ${a} / ${d} = ${q} + ${r} / ${d}.`)}
+function prMultProof(){const k=pick([3,4,5,6,7,8,9]);
+ return Qp('litteral',`Prouve que la somme de deux multiples de ${k} consécutifs est toujours un multiple de ${k}. Suis les 4 étapes du cours.`,[
+  pQcm(`Étape 1 : comment codes-tu deux multiples de ${k} consécutifs ?`,`${k}n et ${k}n + ${k}`,[`n et n + ${k}`,`${k}n et ${k}n + 1`,`n + ${k} et n + ${2*k}`],'on avance de k'),
+  pNum(`Étape 2 : additionne. ${k}n + (${k}n + ${k}) = ${2*k}n + ?`,k,`${2*k}n + ${k}`),
+  pNum(`Étape 3 : factorise. ${2*k}n + ${k} = ${k} × (2n + ?)`,1,`${k} × (2n + 1)`),
+  pQcm('Étape 4 : que conclus-tu ?',`La somme vaut ${k} × (2n + 1) : c’est un multiple de ${k}, quel que soit n`,[`La somme vaut ${2*k}n : elle dépend de n`,`Avec n = 1, on trouve un multiple : ça suffit`,`On ne peut rien conclure`],'conclusion')],
+  `Je code ${k}n et ${k}n + ${k}. J’additionne : ${2*k}n + ${k}. Je factorise : ${k}(2n + 1). Je conclus : c’est un multiple de ${k}. Un seul exemple numérique ne prouve rien : il faut coder avec n.`)}
+function prCodeTest(){const k=pick([5,6,7,8,9]),bad=`n + ${2*k}`;
+ return Qp('litteral',`Un élève code « un multiple de ${k} » par ${bad}. Teste son codage comme dans le cours.`,[
+  pNum(`Remplace n par 1 dans ${bad}. Que obtiens-tu ?`,1+2*k,`${1+2*k}`),
+  pQcm(`${1+2*k} est-il un multiple de ${k} ?`,`Non`,[`Oui`],'non'),
+  pQcm('Quel est le bon codage d’un multiple de '+k+' ?',`${k}n`,[`n + ${k}`,`${k} + n`,`n × ${k} + 1`],`${k}n`)],
+  `Avec n = 1, ${bad} vaut ${1+2*k}, qui n’est pas un multiple de ${k} : le codage est faux. Pour un multiple de ${k}, la lettre est multipliée : ${k}n (valeurs ${k}, ${2*k}, ${3*k}…).`)}
+function prSumConsec(){const k=pick([3,4,5,6]),n=rnd(4,20),S=3*k*n+3*k;
+ return Qp('litteral',`La somme de 3 multiples de ${k} consécutifs vaut ${S}. Quels sont ces nombres ? Pose n, écris l’équation, résous, vérifie.`,[
+  pQcm('Comment codes-tu ces trois nombres ?',`${k}n, ${k}n + ${k} et ${k}n + ${2*k}`,[`n, n + 1 et n + 2`,`${k}n, ${k}n + 1 et ${k}n + 2`,`n, n + ${k} et n + ${2*k}`],'on avance de k'),
+  pNum(`La somme s’écrit ${3*k}n + ? = ${S}. Que vaut ?`,3*k,`${3*k}n + ${3*k}`),
+  pNum(`Résous ${3*k}n + ${3*k} = ${S}. Que vaut n ?`,n,`n = ${n}`),
+  pNum('Quel est le plus grand des trois nombres ?',k*n+2*k,`${k*n+2*k}`)],
+  `Je code ${k}n, ${k}n + ${k}, ${k}n + ${2*k}. Somme : ${3*k}n + ${3*k} = ${S}, donc ${3*k}n = ${S-3*k} et n = ${n}. Les nombres sont ${k*n}, ${k*n+k} et ${k*n+2*k}. Vérification : ${k*n} + ${k*n+k} + ${k*n+2*k} = ${S} ✓.`)}
+function prJustif(){const d=rnd(6,13),q=rnd(20,150),yes=Math.random()<.5,r=yes?0:rnd(1,d-1),a=d*q+r;
+ return Qp('diviseurs',`${a} est-il un multiple de ${d} ? Justifie avec la division euclidienne, comme le demande le prof.`,[
+  pQcm(`Que faut-il regarder pour savoir si ${a} est un multiple de ${d} ?`,'Le reste de la division euclidienne : 0 ou pas',['Le dernier chiffre de '+a,'Si le quotient est pair','Si le reste est plus grand que le quotient'],'le reste'),
+  pNum(`Quel est le quotient de ${a} par ${d} ?`,q,`quotient ${q}`),pNum('Quel est le reste ?',r,`reste ${r}`),
+  pQcm('Conclus avec l’égalité.',yes?`Oui : ${a} = ${d} · ${q} + 0 (reste 0)`:`Non : ${a} = ${d} · ${q} + ${r} (reste ${r}, différent de 0)`,[yes?`Non : ${a} = ${d} · ${q} + 0`:`Oui : ${a} = ${d} · ${q} + ${r}`,`On ne peut pas savoir sans calculatrice`],'conclusion')],
+  `${a} = ${d} · ${q} + ${r} avec ${r} < ${d}. ${yes?'Le reste vaut 0 : '+a+' est un multiple de '+d+'.':'Le reste est différent de 0 : '+a+' n’est pas un multiple de '+d+'.'} Il faut écrire l’égalité, et elle doit être juste : ${d} × ${q} = ${d*q}.`)}
+function prTravel(){const d=pick([4,5,6,7,8,9]),k1=rnd(2,9),k2=rnd(2,9),a=d*k1,b=d*k2;
+ return Qp('diviseurs',`${d} divise ${a} et ${d} divise ${b}. Que peut-on dire de ${a} + ${b} ? Utilise la règle du cours.`,[
+  pQcm('Quelle règle du cours s’applique ?','Si d divise a et d divise b, alors d divise a + b et a − b',['Si d divise a + b, alors d divise a et d divise b','Si d divise a, alors d divise tous les nombres','Un diviseur est toujours plus grand que le multiple'],'d divise a + b'),
+  pNum(`Calcule ${a} + ${b}.`,a+b,`${a} + ${b} = ${a+b}`),pNum(`Divise ${a+b} par ${d}. Que obtiens-tu ?`,k1+k2,`${a+b} = ${d} · ${k1+k2}`),
+  pQcm('La règle marche-t-elle à l’envers ? (5 divise 12 + 13 = 25 : 5 divise-t-il 12 ?)','Non : ça ne marche pas à l’envers',['Oui : si 5 divise la somme, il divise chaque terme'],'pas à l’envers')],
+  `${a} = ${d} · ${k1} et ${b} = ${d} · ${k2}, donc ${a} + ${b} = ${d} · (${k1} + ${k2}) = ${d} · ${k1+k2} : ${d} divise la somme. Mais 5 divise 12 + 13 = 25 sans diviser 12 : la règle ne marche pas à l’envers.`)}
+const CRIT={2:'le dernier chiffre est pair',3:'la somme des chiffres est un multiple de 3',4:'les deux derniers chiffres forment un multiple de 4',5:'le dernier chiffre est 0 ou 5',8:'les trois derniers chiffres forment un multiple de 8',9:'la somme des chiffres est un multiple de 9',10:'le dernier chiffre est 0'};
+const dgs23=n=>String(n).split('').reduce((t,c)=>t+(+c),0);
+function critTxt(x,n){const s=String(n);return x===3||x===9?`${s.split('').join(' + ')} = ${dgs23(n)}`:x===4?`${s.slice(-2)}`:x===8?`${s.slice(-3)}`:`${s.slice(-1)}`}
+function prCritComp(){const T=[[36,4,9],[72,8,9],[15,3,5],[30,3,10],[90,9,10],[45,5,9],[20,4,5],[40,8,5],[18,2,9],[12,3,4],[60,4,15]].filter(t=>CRIT[t[1]]&&CRIT[t[2]]);const [m,a,b]=pick(T),yes=Math.random()<.55;let n;
+ do{n=yes?m*rnd(20,300):rnd(1000,9999)}while(!yes&&n%m===0);const ya=n%a===0,yb=n%b===0,all=n%m===0;
+ const pairs=[];for(let x=2;x<m;x++)if(m%x===0&&gcd(x,m/x)>1&&x<=m/x)pairs.push(`${x} × ${m/x}`);
+ return Qp('criteres',`Le nombre ${n} est-il divisible par ${m} ? Utilise les critères, sans faire la division.`,[
+  pQcm(`Comment couper ${m} en deux nombres premiers entre eux ?`,`${a} × ${b}`,pairs.length?pairs.slice(0,3):[`${a} + ${b}`,`${m} ÷ 1`],'premiers entre eux'),
+  pQcm(`${n} est-il divisible par ${a} ? (${CRIT[a]})`,ya?`Oui (${critTxt(a,n)})`:`Non (${critTxt(a,n)})`,[ya?`Non (${critTxt(a,n)})`:`Oui (${critTxt(a,n)})`],`critère de ${a}`),
+  pQcm(`${n} est-il divisible par ${b} ? (${CRIT[b]})`,yb?`Oui (${critTxt(b,n)})`:`Non (${critTxt(b,n)})`,[yb?`Non (${critTxt(b,n)})`:`Oui (${critTxt(b,n)})`],`critère de ${b}`),
+  pQcm(`${n} est-il divisible par ${m} ?`,all?`Oui : divisible par ${a} et par ${b}, premiers entre eux, donc par ${a} × ${b} = ${m}`:`Non : il n’est pas divisible par ${!ya?a:b}`,[all?`Non`:`Oui`],'conclusion')],
+  `${m} = ${a} × ${b} avec ${a} et ${b} premiers entre eux. Il faut ${n} divisible par ${a} (${ya?'oui':'non'}) et par ${b} (${yb?'oui':'non'}). ${all?'Donc divisible par '+m+'.':'Donc pas divisible par '+m+'.'} Attention : 12 = 2 × 6 ne marche pas, car 2 et 6 ne sont pas premiers entre eux.`)}
+function prDecomp(){const n=pick([60,72,84,90,120,126,140,150,180,200,210,252,300,360,540]);const fs=factors(n);const steps=[];let cur=n;fs.forEach(p=>{steps.push(pNum(`Divise ${cur} par le plus petit nombre premier possible. Que obtiens-tu ?`,cur/p,`${cur} ÷ ${p} = ${cur/p}`));cur=cur/p});
+ const right=fx(n),alt=[fx(n*2),fx(Math.floor(n/2)),fmtF(fs.map((p,i)=>i===0?(p===2?3:2):p))];
+ return Qp('premiers',`Décompose ${n} en facteurs premiers, en divisant étape par étape par le plus petit premier possible.`,[...steps,pQcm('Écris la décomposition.',`${n} = ${right}`,alt.map(x=>`${n} = ${x}`),'produit de premiers')],
+  `${dec(n)}. On divise toujours par le plus petit premier possible (2, puis 3, puis 5…) jusqu’à 1, et on vérifie en remultipliant.`)}
+function prPremierTest(){const P=[53,59,61,67,71,73,79,83,89,97,101,103,107,109,113],C=[51,57,63,77,87,91,93,95,111,115,119],prime=Math.random()<.5,n=prime?pick(P):pick(C);
+ if(prime)return Qp('premiers',`${n} est-il un nombre premier ? Montre-le avec la méthode du cours.`,[
+  pQcm('Qu’est-ce qu’un nombre premier ?','Un nombre qui a exactement deux diviseurs : 1 et lui-même',['Un nombre impair','Un nombre qui n’est pas dans les tables','Un nombre qui a un seul diviseur'],'2 diviseurs'),
+  pQcm(`Pour n < 121, quels diviseurs suffit-il de tester ?`,'2, 3, 5 et 7',['Tous les nombres jusqu’à '+n,'Seulement 2 et 3','Seulement les nombres pairs'],'2, 3, 5, 7'),
+  pQcm(`Un de ces nombres divise-t-il ${n} ?`,'Non, aucun',['Oui, 3','Oui, 7','Oui, 2'],'aucun diviseur'),
+  pQcm(`${n} est-il premier ?`,'Oui',['Non'],'premier')],`${n} n’est divisible ni par 2, ni par 3, ni par 5, ni par 7 : il n’a que 1 et lui-même comme diviseurs. Il est premier.`);
+ const d=[2,3,5,7].find(x=>n%x===0);
+ return Qp('premiers',`${n} est-il un nombre premier ? Montre-le avec la méthode du cours.`,[
+  pQcm('Que cherche-t-on pour montrer qu’un nombre n’est pas premier ?','Un diviseur autre que 1 et lui-même',['Un multiple de 10','Un nombre pair','Un diviseur plus grand que lui'],'un autre diviseur'),
+  pQcm(`Teste 2, 3, 5 et 7 : lequel divise ${n} ?`,String(d),others(d,[2,3,5,7]).map(String),`${d} divise ${n}`),
+  pNum(`Combien vaut ${n} ÷ ${d} ?`,n/d,`${n} = ${d} · ${n/d}`),
+  pQcm(`${n} est-il premier ?`,`Non : ${n} = ${d} · ${n/d}`,['Oui'],'pas premier')],`${n} = ${d} · ${n/d} : il a un diviseur autre que 1 et lui-même, il n’est pas premier. Piège classique : 51 = 3 · 17 et 91 = 7 · 13 ressemblent à des nombres premiers.`)}
+function prCoprime(){const P=[[16,21],[15,55],[14,25],[9,28],[12,35],[18,25],[20,33],[24,36],[21,35],[8,15],[26,39]],[a,b]=pick(P),g=gcd(a,b);
+ return Qp('premiers',`${a} et ${b} sont-ils premiers entre eux ?`,[
+  pQcm('Quand deux nombres sont-ils premiers entre eux ?','Quand leur PGCD vaut 1',['Quand ils sont tous les deux premiers','Quand ils sont impairs','Quand l’un divise l’autre'],'PGCD = 1'),
+  pNum(`Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${g}`),
+  pQcm('Conclus.',g===1?'Oui, premiers entre eux':`Non, ils ont ${g} en commun`,[g===1?'Non':'Oui'],'conclusion')],
+  `PGCD(${a} ; ${b}) = ${g}. ${g===1?'Seul 1 est commun : ils sont premiers entre eux, même si '+a+' et '+b+' ne sont pas des nombres premiers : un nombre n’a pas besoin d’être premier pour être premier avec un autre.':'Ils ont le diviseur commun '+g+' : ils ne sont pas premiers entre eux.'}`)}
+function prPgcdDecomp(){const pr=[2,3,5,7];let a,b,g;do{a=1;b=1;pr.forEach(p=>{a*=Math.pow(p,rnd(0,3));b*=Math.pow(p,rnd(0,3))});g=gcd(a,b)}while(a>400||b>400||a===b||g===1||a%b===0||b%a===0||a<20||b<20);
+ const fa=factors(a),fb=factors(b),comm=inter(a,b),opt=n=>{const f=factors(n),w=[fx(n)];const up=pick(uniq(f));w.push(fx(n*up));if(f.length>2)w.push(fx(n/up));else w.push(fx(n*pick([2,3,5].filter(x=>x!==up))));return w};
+ return Qp('pgcd',`Calcule le PGCD(${a} ; ${b}) avec la décomposition en facteurs premiers.`,[
+  pQcm(`Décompose ${a}.`,`${a} = ${fx(a)}`,opt(a).slice(1).map(x=>`${a} = ${x}`),'décomposition'),
+  pQcm(`Décompose ${b}.`,`${b} = ${fx(b)}`,opt(b).slice(1).map(x=>`${b} = ${x}`),'décomposition'),
+  pQcm('Que gardes-tu pour le PGCD ?','Les facteurs communs, avec leur plus petit exposant',['Tous les facteurs, avec leur plus grand exposant','Seulement les facteurs qui ne sont pas communs','Le produit des deux nombres'],'Petit exposant, Communs'),
+  pNum(`Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${fmtOr1(comm)} = ${g}`)],
+  `${a} = ${fx(a)} et ${b} = ${fx(b)}. Facteurs communs avec le plus petit exposant : ${fmtOr1(comm)}. PGCD(${a} ; ${b}) = ${g}. Contrôle : le PGCD doit diviser les deux nombres.`)}
+function prCoffre(){let g,a,b,c;do{g=pick([2,3,4,5,6]);a=g*rnd(2,9);b=g*rnd(2,9);c=g*rnd(2,9)}while(gcd3(a,b,c)!==g||a===b||b===c||a===c);
+ return Qp('pgcd',`Un coffre mesure ${a} cm sur ${b} cm sur ${c} cm. On veut le remplir de cubes identiques, les plus grands possible, sans trou ni perte.`,[
+  pQcm('Quel outil faut-il ? (« les plus grands possible », « identiques »)','PGCD',['PPCM'],'PGCD'),
+  pNum(`Quelle est l’arête d’un cube ? (PGCD(${a} ; ${b} ; ${c}), en cm)`,g,`arête ${g} cm`),
+  pNum(`Combien de cubes dans la longueur de ${a} cm ?`,a/g,`${a/g} cubes`),
+  pNum('Combien de cubes en tout ?',(a/g)*(b/g)*(c/g),`${(a/g)*(b/g)*(c/g)} cubes`)],
+  `PGCD(${a} ; ${b} ; ${c}) = ${g}. Arête de ${g} cm. Cubes : (${a} ÷ ${g}) × (${b} ÷ ${g}) × (${c} ÷ ${g}) = ${a/g} × ${b/g} × ${c/g} = ${(a/g)*(b/g)*(c/g)}. Réponse : les cubes ont une arête de ${g} cm et on en obtient ${(a/g)*(b/g)*(c/g)}.`)}
+function prShort(){const t=pick(['div','cop','gen']);let a,b,g,m,L;
+ if(t==='div'){a=rnd(4,15);b=a*rnd(2,9);g=a;m=b;L='Le petit divise le grand : PGCD = le petit, PPCM = le grand'}
+ else if(t==='cop'){const C=[[8,9],[14,15],[7,12],[9,10],[11,6],[16,21],[25,9],[13,8]];[a,b]=pick(C);g=1;m=a*b;L='Premiers entre eux : PGCD = 1, PPCM = a × b'}
+ else{do{a=rnd(12,60);b=rnd(12,60);g=gcd(a,b)}while(g===1||a%b===0||b%a===0||a===b);m=a/g*b;L='Aucun raccourci : décomposition ou algorithme d’Euclide, puis PPCM = a × b ÷ PGCD'}
+ const opts=['Le petit divise le grand : PGCD = le petit, PPCM = le grand','Premiers entre eux : PGCD = 1, PPCM = a × b','Aucun raccourci : décomposition ou algorithme d’Euclide, puis PPCM = a × b ÷ PGCD'];
+ return Qp('pgcd',`Trouve le PGCD et le PPCM de ${a} et ${b} en testant d’abord les raccourcis du cours.`,[
+  pQcm('Quel raccourci s’applique ?',L,others(L,opts),'raccourcis'),pNum(`PGCD(${a} ; ${b}) = ?`,g,`PGCD = ${g}`),pNum(`PPCM(${a} ; ${b}) = ?`,m,`PPCM = ${m}`)],
+  `${L}. PGCD(${a} ; ${b}) = ${g} et PPCM(${a} ; ${b}) = ${m}. Contrôle : PGCD × PPCM = ${g*m} = ${a} × ${b}.`)}
+function prCoureuses(){const T=[[1,40],[1,30],[2,10],[2,20],[1,50],[2,30],[1,20],[3,0]];let t1,t2,s1,s2;do{t1=pick(T);t2=pick(T);s1=t1[0]*60+t1[1];s2=t2[0]*60+t2[1]}while(s1===s2||gcd(s1,s2)===1||s1%s2===0||s2%s1===0);const m=lcm(s1,s2);
+ const f=t=>t[1]?`${t[0]} min ${t[1]} s`:`${t[0]} min`;
+ return Qp('ppcm',`Deux coureuses partent ensemble. L’une fait un tour en ${f(t1)}, l’autre en ${f(t2)}. Quand repassent-elles la ligne de départ en même temps ?`,[
+  pNum(`Convertis ${f(t1)} en secondes.`,s1,`${s1} s`),pNum(`Convertis ${f(t2)} en secondes.`,s2,`${s2} s`),
+  pNum(`Calcule le PPCM(${s1} ; ${s2}) en secondes.`,m,`PPCM = ${m} s`),pNum('Combien de tours la première coureuse a-t-elle fait ?',m/s1,`${m/s1} tours`)],
+  `Je convertis en secondes : ${s1} s et ${s2} s. « En même temps » : PPCM(${s1} ; ${s2}) = ${m} s = ${Math.floor(m/60)} min ${m%60} s. Tours : ${m} ÷ ${s1} = ${m/s1} et ${m} ÷ ${s2} = ${m/s2}.`,200)}
+function prLien(){let a,b,g;do{a=rnd(12,60);b=rnd(12,60);g=gcd(a,b)}while(g===1||a===b||a%b===0||b%a===0);const m=a/g*b;
+ return Qp('ppcm',`Trouve le PPCM(${a} ; ${b}) en utilisant son lien avec le PGCD.`,[
+  pQcm('Quel est le lien entre PGCD et PPCM ?','PGCD(a ; b) · PPCM(a ; b) = a · b',['PGCD + PPCM = a + b','PPCM = PGCD × 2','PGCD = PPCM × a × b'],'PGCD · PPCM = a · b'),
+  pNum(`Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${g}`),
+  pNum(`PPCM = ${a} × ${b} ÷ ${g}. Divise d’abord ${a} par ${g} : que obtiens-tu ?`,a/g,`${a} ÷ ${g} = ${a/g}`),
+  pNum(`Calcule maintenant le PPCM(${a} ; ${b}).`,m,`PPCM = ${m}`)],
+  `PGCD(${a} ; ${b}) = ${g}. PPCM = ${a} × ${b} ÷ ${g} = (${a} ÷ ${g}) × ${b} = ${a/g} × ${b} = ${m}. Contrôle : ${g} × ${m} = ${g*m} = ${a} × ${b}.`)}
+function prCaisse(){let a,b,c;do{a=pick([4,6,9,10,12,15,18]);b=pick([4,6,9,10,12,15,18]);c=pick([4,6,9,10,12,15,18])}while(a===b||b===c||a===c);const e=lcm3(a,b,c);
+ return Qp('problemes',`Des boîtes de ${a} cm, ${b} cm et ${c} cm de long sont rangées dans des caisses cubiques, les plus petites possible. Combien de boîtes de chaque sorte dans une caisse ?`,[
+  pQcm('PGCD ou PPCM ? (« les plus petites possible » qui doivent contenir les boîtes)','PPCM',['PGCD'],'PPCM'),
+  pNum(`Quelle est l’arête de la caisse ? PPCM(${a} ; ${b} ; ${c}), en cm`,e,`arête ${e} cm`),
+  pNum(`Combien de boîtes de ${a} cm dans l’arête ?`,e/a,`${e/a}`),pNum('Combien de boîtes en tout dans une caisse ?',(e/a)*(e/b)*(e/c),`${(e/a)*(e/b)*(e/c)}`)],
+  `« Le plus petit possible » qui doit contenir les boîtes : PPCM(${a} ; ${b} ; ${c}) = ${e}. Dans la caisse : (${e} ÷ ${a}) × (${e} ÷ ${b}) × (${e} ÷ ${c}) = ${e/a} × ${e/b} × ${e/c} = ${(e/a)*(e/b)*(e/c)}.`,200)}
+/* ---------- chapitre 5 ---------- */
+function prRat(){const q=pick([-4,-3,-2,2,3,4,5,6]),d=pick([2,3,4,5]),mode=pick(['int','neg','frac']);let a,b,res,set;
+ if(mode==='frac'){do{b=rnd(2,9);a=rnd(2,25)}while(a%b===0||gcd(a,b)!==1);if(Math.random()<.5)a=-a;set='ℚ';res=null}else{b=d;a=q*d;set=a>=0?'ℕ':'ℤ'}
+ const sh=`${a} / ${b}`;
+ return Qp('rat',`Dans quel plus petit ensemble de nombres se trouve ${sh} : ℕ, ℤ ou ℚ ?`,[
+  pQcm('Comment le sais-tu ?','Je fais la division et je regarde le résultat',['Je regarde si le dénominateur est positif','Je regarde si le numérateur est pair','Toute fraction est dans ℕ'],'division'),
+  mode==='frac'?pNum(`Reste de la division euclidienne de ${Math.abs(a)} par ${b} (il est différent de 0 : ce n’est pas un entier)`,Math.abs(a)%b,`reste ${Math.abs(a)%b}`):pNum(`Calcule ${a} ÷ ${b}.`,a/b,`${a} ÷ ${b} = ${a/b}`),
+  pQcm('Quel est le plus petit ensemble ?',set,others(set,['ℕ','ℤ','ℚ']),`${set}`)],
+  mode==='frac'?`${Math.abs(a)} n’est pas divisible par ${b} : le résultat n’est pas un entier, donc ${sh} est dans ℚ seulement.`:`${a} ÷ ${b} = ${a/b} : ${a>=0?'un naturel, donc dans ℕ':'un entier négatif, donc dans ℤ (pas dans ℕ)'}. Rappel : ℕ ⊂ ℤ ⊂ ℚ.`)}
+function prSigne(){const a=rnd(2,9),b=rnd(2,9),t=pick([[-a,-b],[a,-b],[-a,b],[a,b]]),neg=(t[0]<0)!==(t[1]<0),ns=(t[0]<0)+(t[1]<0);const sh=F(t[0],t[1]);
+ const simple=neg?`− ${a} / ${b}`:`${a} / ${b}`;
+ return Qp('rat',`Donne l’écriture la plus simple de ${sh}.`,[
+  pNum('Combien y a-t-il de signes − en tout ?',ns,`${ns} signe${ns>1?'s':''} −`),
+  pQcm('La fraction est-elle positive ou négative ?',neg?'Négative (un seul signe −, ou signes différents)':'Positive (signes identiques, ils se compensent)',[neg?'Positive':'Négative'],'règle du signe'),
+  pQcm('Quelle est l’écriture la plus simple ?',simple,others(simple,[`${a} / ${b}`,`− ${a} / ${b}`,`− ${a} / − ${b}`]),'signe devant')],
+  `Même signe en haut et en bas : positive. Signes différents : négative. Ici ${neg?'les signes sont différents : la fraction est négative':'les signes sont identiques : la fraction est positive'} : ${simple}. On range le signe devant la fraction et on se débarrasse du dénominateur négatif.`)}
+function prAx(){let a,b,g;do{a=rnd(2,12);b=rnd(3,40);g=gcd(a,b)}while(a===b||b%a===0);
+ return Qp('rat',`Résous l’équation ${a}x = ${b} et donne x sous forme de fraction irréductible.`,[
+  pQcm(`Que vaut x quand a x = b (avec a ≠ 0) ?`,'x = b / a',['x = a / b','x = b − a','x = a × b'],'x = b / a'),
+  pNum(`Calcule le PGCD(${b} ; ${a}).`,g,`PGCD = ${g}`),pNum(`Numérateur de x après simplification ?`,b/g,`${b/g}`),pNum('Dénominateur de x après simplification ?',a/g,`${a/g}`)],
+  `${a}x = ${b} donc x = ${b} / ${a}. PGCD(${b} ; ${a}) = ${g} : x = ${b/g} / ${a/g}${a/g===1?' = '+b/g:''}.`)}
+function prLimite(){const D=[[3,6],[7,12],[9,15],[7,20],[5,8],[4,15],[11,40],[6,25],[5,9],[14,35],[3,16],[8,12]],[a,b]=pick(D),g=gcd(a,b),sa=a/g,sb=b/g,fs=uniq(factors(sb)),ok=fs.every(p=>p===2||p===5);
+ return Qp('dec',`L’écriture décimale de ${a} / ${b} est-elle limitée ou illimitée périodique ? Utilise la méthode du cours.`,[
+  pQcm('Quelle est la première chose à faire ?','Simplifier la fraction',['Regarder le numérateur','Diviser sans réfléchir','Multiplier par 10'],'simplifier d’abord'),
+  pNum(`Quel est le dénominateur après simplification ? (PGCD(${a} ; ${b}) = ${g})`,sb,`${sa} / ${sb}`),
+  pQcm(`Quels facteurs premiers contient le dénominateur ${sb} ?`,sb===1?'Aucun':fs.join(' et '),others(sb===1?'Aucun':fs.join(' et '),['2 et 5','2 et 3','3','5','2','3 et 5','2, 3 et 5']).slice(0,3),'facteurs du dénominateur'),
+  pQcm('Conclus.',ok?'Limitée : seulement des facteurs 2 et 5':'Illimitée périodique : il y a un autre facteur',[ok?'Illimitée périodique':'Limitée'],'conclusion')],
+  `${g===1?a+' / '+b+' est déjà irréductible':a+' / '+b+' = '+sa+' / '+sb}. ${sb} = ${sb===1?'1':fx(sb)} : ${ok?'seulement des facteurs 2 et 5, donc écriture limitée':'un facteur différent de 2 et 5, donc écriture illimitée périodique'}. Piège : 3 / 6 = 1 / 2 = 0,5 est limitée alors que 6 = 2 × 3 : on simplifie d’abord !`)}
+function prDecFrac(){const D=[[35,100],[25,100],[75,100],[12,100],[125,1000],[45,100],[6,10],[8,100],[375,1000],[16,100]],[n,d]=pick(D),g=gcd(n,d);
+ return Qp('dec',`Écris ${String(n/d).replace('.',',')} sous forme de fraction irréductible.`,[
+  pNum(`Écris le décimal en ${d===10?'dixièmes':d===100?'centièmes':'millièmes'} : ${n} / ?`,d,`${n} / ${d}`),
+  pNum(`Calcule le PGCD(${n} ; ${d}).`,g,`PGCD = ${g}`),pNum('Numérateur de la fraction irréductible ?',n/g,`${n/g}`),pNum('Dénominateur de la fraction irréductible ?',d/g,`${d/g}`)],
+  `${String(n/d).replace('.',',')} = ${n} / ${d}. PGCD(${n} ; ${d}) = ${g}, donc ${n} / ${d} = ${n/g} / ${d/g}.`)}
+function prComplete(){const a=rnd(1,9),b=rnd(a+1,12),k=rnd(2,9),d=b*k;
+ return Qp('simp',`Complète : ${a} / ${b} = ? / ${d}.`,[
+  pNum(`Par quel nombre a-t-on multiplié le dénominateur ? (${d} ÷ ${b})`,k,`× ${k}`),
+  pQcm('Que doit-on faire au numérateur pour ne pas changer la valeur ?','Le multiplier par le même nombre',['Lui ajouter le même nombre','Le laisser tel quel','Le diviser par ce nombre'],'même nombre en haut et en bas'),
+  pNum('Quel est le numérateur cherché ?',a*k,`${a*k}`)],
+  `${d} = ${b} × ${k}, donc on multiplie aussi le haut par ${k} : ${a} × ${k} = ${a*k}. ${a} / ${b} = ${a*k} / ${d}. Jamais d’addition ni de soustraction : on multiplie ou on divise.`)}
+function prPiegeSimp(){const g=pick([2,3,4,5,6]),p=rnd(2,5),q=rnd(p+1,9),a=p*g,b=q*g,w=a-g,w2=b-g;
+ return Qp('simp',`Léa simplifie ${a} / ${b} ainsi : « j’enlève ${g} en haut et en bas : ${w} / ${w2} ». Qu’en penses-tu ?`,[
+  pQcm('Que peut-on faire en haut et en bas sans changer la valeur de la fraction ?','Multiplier ou diviser par le même nombre (différent de 0)',['Ajouter le même nombre','Soustraire le même nombre','Tout est permis'],'× ou ÷ seulement'),
+  pQcm('La méthode de Léa est-elle correcte ?','Non : on ne soustrait jamais en haut et en bas',['Oui : le même nombre est enlevé','Oui si le nombre est petit'],'jamais de soustraction'),
+  pNum(`Quelle est la bonne méthode ? Calcule le PGCD(${a} ; ${b}).`,g,`PGCD = ${g}`),pNum('Numérateur de la fraction simplifiée ?',p,`${p}`)],
+  `${a} / ${b} = ${p} / ${q} (on divise par ${g}). La fraction ${w} / ${w2} n’est pas égale à ${a} / ${b} : on peut diviser ou multiplier le haut et le bas par le même nombre, mais jamais soustraire.`)}
+function prFindX(){const a=rnd(1,8),b=rnd(a+1,12),k=rnd(2,9),d=b*k,x=a*k;
+ return Qp('egal',`Trouve x pour que ${a} / ${b} = x / ${d}. Utilise le produit en croix.`,[
+  pQcm('Quelle égalité obtiens-tu avec le produit en croix ?',`${b} × x = ${a} × ${d}`,[`${a} × x = ${b} × ${d}`,`x = ${a} + ${d}`,`${b} + x = ${a} + ${d}`],'produit en croix'),
+  pNum(`Calcule ${a} × ${d}.`,a*d,`${a*d}`),pNum(`Divise par ${b} : que vaut x ?`,x,`x = ${x}`),
+  pQcm(`Vérifie : ${x} / ${d} simplifiée donne-t-elle ${a} / ${b} ?`,'Oui',['Non'],'vérification')],
+  `Produit en croix : ${b} × x = ${a} × ${d} = ${a*d}, donc x = ${a*d} ÷ ${b} = ${x}. Vérification : ${x} / ${d} = ${a} / ${b}.`)}
+function prFracPart(){const t=pick(['zero','un','mun','ex']),a=rnd(2,9),c=rnd(2,9);
+ if(t==='ex')return Qp('part',`Pour quelle valeur de x la fraction ${a} / (x − ${c}) n’existe-t-elle pas ?`,[
+  pQcm('Quand une fraction n’existe-t-elle pas ?','Quand son dénominateur vaut 0',['Quand son numérateur vaut 0','Quand elle est négative','Quand elle n’est pas irréductible'],'jamais /0'),
+  pNum(`Résous x − ${c} = 0. Que vaut x ?`,c,`x = ${c}`)],`On ne peut jamais diviser par 0. Il faut que x − ${c} = 0, donc x = ${c}. Pour cette valeur, la fraction n’existe pas.`);
+ const tgt={zero:0,un:1,mun:-1}[t],txt={zero:'= 0',un:'= 1','mun':'= −1'}[t],val=tgt===0?0:tgt*a;
+ return Qp('part',`Pour quelle valeur de x a-t-on  x / ${a} ${txt} ?`,[
+  pQcm('Quelle fraction particulière du cours est concernée ?',tgt===0?'0 / a = 0':tgt===1?'a / a = 1':'−a / a = −1',others(tgt===0?'0 / a = 0':tgt===1?'a / a = 1':'−a / a = −1',['0 / a = 0','a / a = 1','−a / a = −1','a / 1 = a']).slice(0,3),'fraction particulière'),
+  pNum('Que vaut x ?',val,`x = ${sg(val)}`)],`${tgt===0?'Une fraction vaut 0 quand son numérateur vaut 0':tgt===1?'Une fraction vaut 1 quand le haut est égal au bas':'Une fraction vaut −1 quand le haut est l’opposé du bas'} : x = ${sg(val)}.`)}
+function prDroite(){const b=rnd(2,8),a=rnd(1,2*b),neg=Math.random()<.4,sh=`${neg?'−':''}${a} / ${b}`,q=Math.floor(a/b);
+ return Qp('droite',`Sur une droite graduée, où place-t-on le point d’abscisse ${sh} ?`,[
+  pNum('En combien de parts égales coupe-t-on l’unité ? (le dénominateur)',b,`${b} parts`),
+  pNum('Combien de graduations compte-t-on depuis 0 ? (le numérateur)',a,`${a} graduations`),
+  pQcm('De quel côté de 0 se place-t-il ?',neg?'À gauche (négatif)':'À droite (positif)',[neg?'À droite':'À gauche'],'signe'),
+  ...(a>b&&a%b?[pQcm('Entre quels entiers se trouve-t-il ?',neg?`Entre −${q+1} et −${q}`:`Entre ${q} et ${q+1}`,[neg?`Entre ${q} et ${q+1}`:`Entre −${q+1} et −${q}`],'encadrement')]:[])],
+  `Dénominateur ${b} : l’unité est coupée en ${b} parts. Numérateur ${a} : on compte ${a} graduation${a>1?'s':''} depuis 0, ${neg?'vers la gauche':'vers la droite'}.`)}
+function prVap(){let d,a;do{d=rnd(3,13);a=rnd(d+2,d*6)}while((a*1000)%d===0);const q=Math.floor(a/d),r=a%d,d1=Math.floor(r*10/d);
+ return Qp('vap',`Encadre ${a} / ${d} entre deux entiers consécutifs, puis donne la valeur approchée par défaut à 0,1 près.`,[
+  pNum(`Quel est le quotient de la division euclidienne de ${a} par ${d} ?`,q,`quotient ${q}`),
+  pQcm(`Quel est l’encadrement entre deux entiers ?`,`${q} < ${a} / ${d} < ${q+1}`,[`${q-1} < ${a} / ${d} < ${q}`,`${q+1} < ${a} / ${d} < ${q+2}`],'q et q + 1'),
+  pNum('Premier chiffre après la virgule de la division ?',d1,`${d1}`),
+  pQcm('Valeur approchée par défaut à 0,1 près ?',`${q},${d1}`,[`${q},${(d1+1)%10}`,`${q+1},${d1}`,`${q},${d1}${d1}`],'on coupe sans arrondir')],
+  `${a} = ${d} · ${q} + ${r} donc ${q} < ${a} / ${d} < ${q+1}. En divisant : ${decExp(a,d,3)}. À 0,1 près : par défaut ${q},${d1}, par excès ${d1===9?(q+1)+',0':q+','+(d1+1)}.`)}
+function prNeg(){let d,a;do{d=rnd(3,11);a=rnd(d+2,d*4)}while(a%d===0);const q=Math.floor(a/d);
+ return Qp('neg',`Encadre − ${a} / ${d} entre deux entiers consécutifs, puis donne les valeurs par défaut et par excès.`,[
+  pQcm('Quelle est la bonne démarche ?','Encadrer d’abord la fraction positive, puis changer les signes ET l’ordre',['Encadrer directement sans changer le signe','Changer seulement les signes','Prendre l’opposé du quotient'],'opposés, ordre inversé'),
+  pNum(`Quel est le plus petit entier de l’encadrement de ${a} / ${d} ? (le quotient)`,q,`${q} < ${a} / ${d} < ${q+1}`),
+  pQcm(`Quel est l’encadrement de − ${a} / ${d} ?`,`−${q+1} < − ${a} / ${d} < −${q}`,[`−${q} < − ${a} / ${d} < −${q+1}`,`−${q+2} < − ${a} / ${d} < −${q+1}`],'ordre inversé'),
+  pQcm('Quelle est la valeur par défaut (le plus petit) ?',`−${q+1}`,[`−${q}`,`${q}`],'par défaut = plus à gauche'),
+  pQcm('Quelle est la valeur par excès (le plus grand) ?',`−${q}`,[`−${q+1}`,`${q+1}`],'par excès = plus à droite')],
+  `${q} < ${a} / ${d} < ${q+1} donc −${q+1} < − ${a} / ${d} < −${q}. Par défaut : −${q+1} (le plus petit). Par excès : −${q} (le plus grand). Piège : −${q} est plus grand que −${q+1}.`)}
+function prComp5(){const t=pick(['num','neg']);
+ if(t==='num'){const n=rnd(2,6),b=rnd(3,8),c=rnd(b+1,12);return Qp('comp',`Compare ${n} / ${b} et ${n} / ${c} sans les mettre au même dénominateur.`,[
+  pQcm('Les deux fractions ont le même numérateur positif. Que dit le cours ?','La plus grande est celle qui a le plus petit dénominateur',['La plus grande est celle qui a le plus grand dénominateur','Elles sont égales','On ne peut pas comparer'],'même numérateur'),
+  pQcm(`Laquelle est la plus grande ?`,`${n} / ${b}`,[`${n} / ${c}`,'Elles sont égales'],'comparaison')],`Même numérateur positif : plus le dénominateur est petit, plus les parts sont grosses. ${n} / ${b} > ${n} / ${c}. Exemple : 3/5 > 3/7.`)}
+ let a,b,c,d;do{a=rnd(1,9);b=rnd(a+1,12);c=rnd(1,9);d=rnd(c+1,12)}while(a*d===b*c);const big=a*d>b*c;
+ return Qp('comp',`Compare − ${a} / ${b} et − ${c} / ${d}.`,[
+  pQcm('Deux fractions négatives : que fait-on ?','On compare les opposés, puis on inverse l’ordre',['On compare directement comme des positives','Le plus grand dénominateur gagne','Elles sont égales'],'inverser'),
+  pNum(`Produit en croix : ${a} × ${d} = ?`,a*d,`${a*d}`),pNum(`Produit en croix : ${b} × ${c} = ?`,b*c,`${b*c}`),
+  pQcm('Quelle est la plus grande des deux fractions négatives ?',big?`− ${c} / ${d}`:`− ${a} / ${b}`,[big?`− ${a} / ${b}`:`− ${c} / ${d}`],'ordre inversé')],
+  `${a} / ${b} ${big?'>':'<'} ${c} / ${d} (${a} × ${d} = ${a*d} ${big?'>':'<'} ${b} × ${c} = ${b*c}). Pour les négatifs, l’ordre s’inverse : − ${a} / ${b} ${big?'<':'>'} − ${c} / ${d}.`)}
+/* ---------- registre : un jeu d'exercices par leçon, par chapitre ---------- */
+CHAP[3].prac=[[prDivCheck,prDivPossible],[prFracEncadre],[prMultProof,prCodeTest,prSumConsec],[prJustif,prTravel],[prCritComp],[prDecomp,prPremierTest,prCoprime],[prPgcdDecomp,prCoffre,prShort,gProcEuclide],[prCoureuses,prLien,gProcCmp],[gProcProb,prCaisse,prCoffre]];
+CHAP[5].prac=[[prRat,prSigne,prAx],[prLimite,prDecFrac],[gProcSimp,prComplete,prPiegeSimp],[gProcEgal,prFindX],[prFracPart],[prDroite],[prVap],[prNeg],[gProcCmp,prComp5]];
+const PRL=l=>((CHAP[S.ch].prac||[])[l])||[];
+function pracSet(l,n){const gens=l==null?(CHAP[S.ch].prac||[]).flat():PRL(l);if(!gens.length)return[];return makeN(()=>pick(gens)(),n)}
+function startPrac(l){startRun({title:'Appliquer le cours · '+thTitle(l),kind:'pratique',qs:pracSet(l,l==null?6:4),again:()=>startPrac(l)})}
+Object.assign(ACT,{thPrac:el=>startPrac(el.dataset.l===undefined?null:+el.dataset.l),thPracAll:()=>startPrac(null)});
+GPROC.n='Appliquer le cours';GPROC.d='Pas de raccourci : à chaque exercice, tu dois d’abord montrer que tu connais la notion, puis suivre la méthode du cours étape par étape.';GPROC.mk=()=>pracSet(null,6);
+const _thP=SCREENS.thread;SCREENS.thread=l=>_thP(l).replace('<button class="btn gray" data-act="theorie">Retour</button>',`<button class="btn orange big" data-act="thPrac" data-l="${l}">J’applique le cours</button><button class="btn gray" data-act="theorie">Retour</button>`);
+const _thO=SCREENS.theorie;SCREENS.theorie=()=>_thO().replace('<button class="btn purple big" data-act="thRecAll">Récite tout le chapitre</button>','<button class="btn purple big" data-act="thRecAll">Récite tout le chapitre</button><button class="btn orange big" data-act="thPracAll">J’applique le cours</button>');
 
 draw();
 </script>
